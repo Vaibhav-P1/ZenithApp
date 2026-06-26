@@ -7,6 +7,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -112,46 +113,32 @@ private fun TimerDigitPair(
 // Renders a single digit with a slide animation on change.
 // When `digit` changes, the old value slides out upward
 // and the new value slides in from below.
+// Renders a single digit with a slide animation on change.
 @Composable
 private fun AnimatedDigit(
     digit: Int,
     color: Color
 ) {
-    // AnimatedContent watches `digit` as its target state.
-    // Whenever digit changes, it runs the transition defined in transitionSpec.
     AnimatedContent(
-        targetState   = digit,
+        targetState = digit,
         transitionSpec = {
-
-            // slideInVertically — new content enters from below (positive y = below)
-            // initialOffsetY: the starting y offset as a fraction of full height
-            // { fullHeight -> fullHeight } means start at +100% (fully below)
             val enter = slideInVertically(
                 initialOffsetY = { fullHeight -> fullHeight }
             )
-
-            // slideOutVertically — old content exits upward (negative y = above)
-            // targetOffsetY: the final y offset
-            // { fullHeight -> -fullHeight } means end at -100% (fully above)
             val exit = slideOutVertically(
                 targetOffsetY = { fullHeight -> -fullHeight }
             )
-
-            // togetherWith combines enter + exit into one ContentTransform
             enter togetherWith exit
         },
         label = "digit_$digit"
     ) { targetDigit ->
-
-        // This Text renders inside AnimatedContent.
-        // AnimatedContent handles the cross-fade between old and new.
         Text(
             text  = targetDigit.toString(),
             style = TextStyle(
-                fontSize     = 72.sp,
-                fontWeight   = FontWeight.Thin,  // luxury watch-face feel
-                letterSpacing = 2.sp,
-                color        = color
+                fontSize      = 86.sp,        // ← was 72.sp, now bigger
+                fontWeight    = FontWeight.Thin,
+                letterSpacing = (-2).sp,      // ← tighter spacing, digits closer
+                color         = color
             )
         )
     }
@@ -165,9 +152,11 @@ private fun TimerSeparator(
     Text(
         text  = ":",
         style = TextStyle(
-            fontSize     = 72.sp,
-            fontWeight   = FontWeight.Thin,
-            color        = color
-        )
+            fontSize      = 86.sp,            // ← match digit size
+            fontWeight    = FontWeight.Thin,
+            letterSpacing = (-2).sp,
+            color         = color
+        ),
+        modifier = Modifier.padding(bottom = 8.dp) // colon sits slightly high, nudge down
     )
 }

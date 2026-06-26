@@ -181,17 +181,13 @@ private fun TimerSection(
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(300.dp)
+        modifier = Modifier.size(320.dp)    // ← was 300.dp
     ) {
-
-        // Layer 1 — Aura (drawn behind the timer digits)
         TimerAura(
-            modifier   = Modifier.size(300.dp),
+            modifier   = Modifier.size(320.dp),   // ← was 300.dp
             timerState = timerState,
-            size       = 300.dp
+            size       = 320.dp                   // ← was 300.dp
         )
-
-        // Layer 2 — Timer digits (drawn on top of aura)
         TimerDisplay(
             totalSeconds = totalSeconds,
             color        = ZenithPlatinum

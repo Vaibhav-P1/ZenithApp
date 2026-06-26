@@ -5,57 +5,68 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import com.example.zenith.ui.screens.home.HomeScreen
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.zenith.ui.components.ZenithBottomNav
+import com.example.zenith.ui.navigation.ZenithNavGraph
 import com.example.zenith.ui.theme.ZenithBlack
 import com.example.zenith.ui.theme.ZenithTheme
-
-// ─────────────────────────────────────────────────────────────────────────────
-// MainActivity — Entry point of Zenith
-//
-// Responsibilities (deliberately minimal):
-//   1. Enable edge-to-edge so our UI draws behind status + nav bars
-//   2. Set the Compose content tree
-//   3. Apply ZenithTheme as the root wrapper
-//   4. Hand off immediately to HomeScreen
-//
-// MainActivity should never contain business logic or UI layout.
-// It is just the Android entry point that bootstraps Compose.
-//
-// What you'll learn here:
-//   • ComponentActivity — the modern Activity base class for Compose
-//   • enableEdgeToEdge() — makes content draw behind system bars
-//   • setContent { } — replaces XML layouts, sets the Compose root
-//   • Theme wrapping — why ZenithTheme wraps everything at the top level
-// ─────────────────────────────────────────────────────────────────────────────
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // enableEdgeToEdge() tells Android our app will handle its own
-        // insets — so the UI draws behind the status bar and nav bar.
-        // This is what gives Zenith that full-bleed premium look.
         enableEdgeToEdge()
 
         setContent {
-
-            // ZenithTheme wraps everything — this is how Material 3 theming
-            // works in Compose. Any composable inside this tree can access
-            // MaterialTheme.colorScheme, MaterialTheme.typography etc.
             ZenithTheme {
 
-                // Box fills the entire screen with our background color
-                // This prevents any white flash during startup
-                Box(
+                // rememberNavController — creates and remembers the nav controller
+                // across recompositions. This is the brain of navigation.
+                val navController = rememberNavController()
+
+                // currentBackStackEntryAsState — observes the back stack as State.
+                // Whenever navigation happens, currentRoute updates and the bottom
+                // nav recomposes to show the correct selected item.
+                val currentBackStack by navController.currentBackStackEntryAsState()
+                val currentRoute = currentBackStack?.destination?.route
+
+                // Scaffold handles the relationship between content and bottom bar.
+                // It ensures the nav bar floats over content without pushing it up.
+                androidx.compose.material3.Scaffold(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(ZenithBlack)
-                ) {
-                    HomeScreen()
+                        .background(ZenithBlack),
+                    containerColor = ZenithBlack,
+
+                    bottomBar = {
+                        ZenithBottomNav(
+                            currentRoute = currentRoute,
+                            onNavigate   = { route ->
+                                navController.navigate(route) {
+                                    // popUpTo removes back stack entries so pressing
+                                    // back from any tab goes to Home, not the previous tab
+                                    popUpTo(navController.graph.startDestinationId) {
+                                        saveState = true    // remember scroll position etc
+                                    }
+                                    launchSingleTop = true  // don't create duplicate screens
+                                    restoreState    = true  // restore saved state on reselect
+                                }
+                            }
+                        )
+                    }
+                ) { innerPadding ->
+
+                    // innerPadding contains the bottom bar height.
+                    // We pass it to NavGraph so HomeScreen content
+                    // doesn't hide behind the glass bar.
+                    ZenithNavGraph(
+                        navController = navController,
+                        modifier      = Modifier.padding(innerPadding)
+                    )
                 }
             }
         }

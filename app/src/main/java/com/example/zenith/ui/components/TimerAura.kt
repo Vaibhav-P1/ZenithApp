@@ -300,14 +300,14 @@ private fun buildOrbitParticles(): List<OrbitParticle> {
     // 8 particles — varied phase, radius, size, speed
     // Inner ring (closer) moves faster; outer ring slower
     return listOf(
-        OrbitParticle(phaseOffset = 0.00f,                       orbitRadius = 115f, dotSize = 2.5f, baseAlpha = 0.55f, speedMultiplier = 1.0f),
-        OrbitParticle(phaseOffset = (Math.PI * 0.75).toFloat(),  orbitRadius = 120f, dotSize = 1.8f, baseAlpha = 0.40f, speedMultiplier = 0.8f),
-        OrbitParticle(phaseOffset = (Math.PI * 1.50).toFloat(),  orbitRadius = 110f, dotSize = 3.0f, baseAlpha = 0.65f, speedMultiplier = 1.2f),
-        OrbitParticle(phaseOffset = (Math.PI * 0.25).toFloat(),  orbitRadius = 125f, dotSize = 1.5f, baseAlpha = 0.35f, speedMultiplier = 0.9f),
-        OrbitParticle(phaseOffset = (Math.PI * 1.10).toFloat(),  orbitRadius = 108f, dotSize = 2.0f, baseAlpha = 0.50f, speedMultiplier = 1.1f),
-        OrbitParticle(phaseOffset = (Math.PI * 1.80).toFloat(),  orbitRadius = 118f, dotSize = 1.5f, baseAlpha = 0.30f, speedMultiplier = 0.7f),
-        OrbitParticle(phaseOffset = (Math.PI * 0.50).toFloat(),  orbitRadius = 122f, dotSize = 2.2f, baseAlpha = 0.45f, speedMultiplier = 1.3f),
-        OrbitParticle(phaseOffset = (Math.PI * 1.30).toFloat(),  orbitRadius = 112f, dotSize = 1.8f, baseAlpha = 0.40f, speedMultiplier = 0.95f),
+        OrbitParticle(phaseOffset = 0.00f,                       orbitRadius = 135f, dotSize = 3.0f, baseAlpha = 0.65f, speedMultiplier = 1.0f),
+        OrbitParticle(phaseOffset = (Math.PI * 0.75).toFloat(),  orbitRadius = 142f, dotSize = 2.2f, baseAlpha = 0.50f, speedMultiplier = 0.8f),
+        OrbitParticle(phaseOffset = (Math.PI * 1.50).toFloat(),  orbitRadius = 128f, dotSize = 3.5f, baseAlpha = 0.70f, speedMultiplier = 1.2f),
+        OrbitParticle(phaseOffset = (Math.PI * 0.25).toFloat(),  orbitRadius = 148f, dotSize = 2.0f, baseAlpha = 0.45f, speedMultiplier = 0.9f),
+        OrbitParticle(phaseOffset = (Math.PI * 1.10).toFloat(),  orbitRadius = 125f, dotSize = 2.5f, baseAlpha = 0.60f, speedMultiplier = 1.1f),
+        OrbitParticle(phaseOffset = (Math.PI * 1.80).toFloat(),  orbitRadius = 138f, dotSize = 2.0f, baseAlpha = 0.40f, speedMultiplier = 0.7f),
+        OrbitParticle(phaseOffset = (Math.PI * 0.50).toFloat(),  orbitRadius = 144f, dotSize = 2.8f, baseAlpha = 0.55f, speedMultiplier = 1.3f),
+        OrbitParticle(phaseOffset = (Math.PI * 1.30).toFloat(),  orbitRadius = 130f, dotSize = 2.2f, baseAlpha = 0.50f, speedMultiplier = 0.95f),
     )
 }
 
