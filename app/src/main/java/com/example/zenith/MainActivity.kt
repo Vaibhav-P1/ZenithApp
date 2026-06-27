@@ -14,7 +14,9 @@ import com.example.zenith.ui.components.ZenithBottomNav
 import com.example.zenith.ui.navigation.ZenithNavGraph
 import com.example.zenith.ui.theme.ZenithBlack
 import com.example.zenith.ui.theme.ZenithTheme
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
