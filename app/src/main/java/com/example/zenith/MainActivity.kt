@@ -4,14 +4,21 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.runtime.getValue
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.zenith.ui.components.TimerState
 import com.example.zenith.ui.components.ZenithBottomNav
 import com.example.zenith.ui.navigation.ZenithNavGraph
+import com.example.zenith.ui.screens.home.FocusScreen
 import com.example.zenith.ui.theme.ZenithBlack
 import com.example.zenith.ui.theme.ZenithTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -26,49 +33,63 @@ class MainActivity : ComponentActivity() {
         setContent {
             ZenithTheme {
 
-                // rememberNavController — creates and remembers the nav controller
-                // across recompositions. This is the brain of navigation.
                 val navController = rememberNavController()
-
-                // currentBackStackEntryAsState — observes the back stack as State.
-                // Whenever navigation happens, currentRoute updates and the bottom
-                // nav recomposes to show the correct selected item.
                 val currentBackStack by navController.currentBackStackEntryAsState()
                 val currentRoute = currentBackStack?.destination?.route
 
-                // Scaffold handles the relationship between content and bottom bar.
-                // It ensures the nav bar floats over content without pushing it up.
-                androidx.compose.material3.Scaffold(
+                // ── Focus mode state lives HERE — above the Scaffold ──────
+                // This is the key fix. When isFocusModeActive = true,
+                // we render FocusScreen instead of the entire Scaffold.
+                // The bottom nav, scaffold, everything disappears cleanly.
+                var isFocusModeActive by remember { mutableStateOf(false) }
+                var focusTimerSeconds by remember { mutableStateOf(0) }
+                var focusTimerState by remember { mutableStateOf(TimerState.IDLE) }
+
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(ZenithBlack),
-                    containerColor = ZenithBlack,
-
-                    bottomBar = {
-                        ZenithBottomNav(
-                            currentRoute = currentRoute,
-                            onNavigate   = { route ->
-                                navController.navigate(route) {
-                                    // popUpTo removes back stack entries so pressing
-                                    // back from any tab goes to Home, not the previous tab
-                                    popUpTo(navController.graph.startDestinationId) {
-                                        saveState = true    // remember scroll position etc
+                        .background(ZenithBlack)
+                ) {
+                    // Only render Scaffold when NOT in focus mode
+                    if (!isFocusModeActive) {
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = ZenithBlack,
+                            bottomBar = {
+                                ZenithBottomNav(
+                                    currentRoute = currentRoute,
+                                    onNavigate = { route ->
+                                        navController.navigate(route) {
+                                            popUpTo(navController.graph.startDestinationId) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
-                                    launchSingleTop = true  // don't create duplicate screens
-                                    restoreState    = true  // restore saved state on reselect
-                                }
+                                )
                             }
+                        ) { innerPadding ->
+                            ZenithNavGraph(
+                                navController = navController,
+                                modifier = Modifier.padding(innerPadding),
+                                onEnterFocusMode = { seconds, state ->
+                                    focusTimerSeconds = seconds
+                                    focusTimerState = state
+                                    isFocusModeActive = true
+                                }
+                            )
+                        }
+                    }
+
+                    // Focus Mode — renders above, no Scaffold at all
+                    if (isFocusModeActive) {
+                        FocusScreen(
+                            totalSeconds = focusTimerSeconds,
+                            timerState = focusTimerState,
+                            onExit = { isFocusModeActive = false }
                         )
                     }
-                ) { innerPadding ->
-
-                    // innerPadding contains the bottom bar height.
-                    // We pass it to NavGraph so HomeScreen content
-                    // doesn't hide behind the glass bar.
-                    ZenithNavGraph(
-                        navController = navController,
-                        modifier      = Modifier.padding(innerPadding)
-                    )
                 }
             }
         }

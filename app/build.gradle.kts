@@ -66,7 +66,8 @@ dependencies {
 
     // ── Room (local database) ─────────────────────────────────────────
     implementation(libs.androidx.room.runtime)
-    implementation(libs.androidx.room.ktx)          // coroutine support
+    implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.foundation)          // coroutine support
     ksp(libs.androidx.room.compiler)
 
     // ── Hilt (dependency injection) ───────────────────────────────────

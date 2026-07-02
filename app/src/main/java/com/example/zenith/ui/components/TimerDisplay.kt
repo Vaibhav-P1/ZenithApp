@@ -50,7 +50,8 @@ import androidx.compose.ui.unit.sp
 fun TimerDisplay(
     totalSeconds: Int,
     modifier: Modifier = Modifier,
-    color: Color = Color.White
+    color: Color = Color.White,
+    fontSize: Int = 86          // ← new parameter with default
 ) {
     // ── Time math ─────────────────────────────────────────────────────────
     val hours   = totalSeconds / 3600
@@ -75,19 +76,19 @@ fun TimerDisplay(
     ) {
 
         // Hours
-        TimerDigitPair(tens = hourTens, units = hourUnits, color = color)
+        TimerDigitPair(tens = hourTens, units = hourUnits, color = color,fontSize = fontSize)
 
         // Separator
-        TimerSeparator(color = color.copy(alpha = 0.4f))
+        TimerSeparator(color = color.copy(alpha = 0.4f),fontSize = fontSize)
 
         // Minutes
-        TimerDigitPair(tens = minTens, units = minUnits, color = color)
+        TimerDigitPair(tens = minTens, units = minUnits, color = color,fontSize = fontSize)
 
         // Separator
-        TimerSeparator(color = color.copy(alpha = 0.4f))
+        TimerSeparator(color = color.copy(alpha = 0.4f),fontSize = fontSize)
 
         // Seconds
-        TimerDigitPair(tens = secTens, units = secUnits, color = color)
+        TimerDigitPair(tens = secTens, units = secUnits, color = color,fontSize = fontSize)
     }
 }
 
@@ -102,11 +103,12 @@ fun TimerDisplay(
 private fun TimerDigitPair(
     tens: Int,
     units: Int,
-    color: Color
+    color: Color,
+    fontSize: Int
 ) {
     Row {
-        AnimatedDigit(digit = tens,  color = color)
-        AnimatedDigit(digit = units, color = color)
+        AnimatedDigit(digit = tens,  color = color, fontSize = fontSize)
+        AnimatedDigit(digit = units, color = color, fontSize = fontSize)
     }
 }
 
@@ -117,7 +119,8 @@ private fun TimerDigitPair(
 @Composable
 private fun AnimatedDigit(
     digit: Int,
-    color: Color
+    color: Color,
+    fontSize: Int
 ) {
     AnimatedContent(
         targetState = digit,
@@ -135,7 +138,7 @@ private fun AnimatedDigit(
         Text(
             text  = targetDigit.toString(),
             style = TextStyle(
-                fontSize      = 86.sp,        // ← was 72.sp, now bigger
+                fontSize      = fontSize.sp,    // ← uses passed-in size
                 fontWeight    = FontWeight.Thin,
                 letterSpacing = (-2).sp,      // ← tighter spacing, digits closer
                 color         = color
@@ -147,12 +150,13 @@ private fun AnimatedDigit(
 // The colon separator between digit pairs
 @Composable
 private fun TimerSeparator(
-    color: Color
+    color: Color,
+    fontSize: Int
 ) {
     Text(
         text  = ":",
         style = TextStyle(
-            fontSize      = 86.sp,            // ← match digit size
+            fontSize      = fontSize.sp,            // ← match digit size
             fontWeight    = FontWeight.Thin,
             letterSpacing = (-2).sp,
             color         = color

@@ -1,9 +1,11 @@
 package com.example.zenith.ui.screens.home
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -45,10 +47,9 @@ private val defaultCategories = listOf(
 @Composable
 fun HomeScreen(
     modifier: Modifier = Modifier,
-    viewModel: HomeViewModel = hiltViewModel()   // Hilt provides the ViewModel
+    viewModel: HomeViewModel = hiltViewModel(),
+    onEnterFocusMode: (seconds: Int, state: TimerState) -> Unit
 ) {
-    // collectAsStateWithLifecycle reads StateFlow as Compose State
-    // The 'by' delegate means we access the value directly (no .value needed)
     val timerState       by viewModel.timerState.collectAsStateWithLifecycle()
     val totalSeconds     by viewModel.totalSeconds.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -56,6 +57,8 @@ fun HomeScreen(
     val weekSeconds      by viewModel.weekSeconds.collectAsStateWithLifecycle()
     val currentStreak    by viewModel.currentStreak.collectAsStateWithLifecycle()
 
+
+    // Normal home UI always in the tree
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -77,15 +80,25 @@ fun HomeScreen(
             timerState   = timerState
         )
 
-        Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(32.dp))
 
         TimerControls(
             timerState = timerState,
-            onStart    = viewModel::onStart,    // method reference — same as { viewModel.onStart() }
+            onStart    = viewModel::onStart,
             onPause    = viewModel::onPause,
             onResume   = viewModel::onResume,
             onStop     = viewModel::onStop
         )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        AnimatedVisibility(
+            visible = timerState == TimerState.RUNNING,
+            enter   = fadeIn() + slideInVertically(),
+            exit    = fadeOut() + slideOutVertically()
+        ) {
+            FocusButton(onClick = {onEnterFocusMode(totalSeconds, timerState)})
+        }
 
         Spacer(modifier = Modifier.height(40.dp))
 
@@ -103,7 +116,11 @@ fun HomeScreen(
             currentStreak = currentStreak
         )
     }
+
+
 }
+
+
 
 // ── Helper: format seconds → "2h 14m" ────────────────────────────────────────
 private fun formatSeconds(seconds: Int): String {
@@ -364,5 +381,33 @@ private fun StatCard(
                 modifier      = Modifier.fillMaxWidth()
             )
         }
+    }
+}
+
+// Focus button — minimal, text-only, appears when timer is running
+@Composable
+private fun FocusButton(onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .border(
+                width = 1.dp,
+                color = ZenithBorderMid,
+                shape = RoundedCornerShape(50.dp)
+            )
+            .clip(RoundedCornerShape(50.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onClick() }
+            .padding(horizontal = 24.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text          = "⊙  Focus Mode",
+            fontSize      = 13.sp,
+            fontWeight    = FontWeight.Light,
+            color         = ZenithSilver,    // ← brighter than ZenithMuted
+            letterSpacing = 1.5.sp
+        )
     }
 }
