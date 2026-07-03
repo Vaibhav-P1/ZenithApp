@@ -6,6 +6,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.zenith.ui.components.TimerState
+import com.example.zenith.ui.screens.achievements.AchievementsScreen
 import com.example.zenith.ui.screens.analytics.AnalyticsScreen
 import com.example.zenith.ui.screens.home.HomeScreen
 import com.example.zenith.ui.screens.leaderboard.LeaderboardScreen
@@ -28,8 +29,11 @@ fun ZenithNavGraph(
         composable(route = Screen.Analytics.route) {
             AnalyticsScreen()
         }
+//        composable(route = Screen.Leaderboard.route) {
+//            LeaderboardScreen()
+//        }
         composable(route = Screen.Leaderboard.route) {
-            LeaderboardScreen()
+            AchievementsScreen()       // ← Achievements on the trophy tab
         }
         composable(route = Screen.Profile.route) {
             ProfileScreen()
