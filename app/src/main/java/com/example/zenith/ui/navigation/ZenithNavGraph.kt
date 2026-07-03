@@ -29,12 +29,12 @@ fun ZenithNavGraph(
         composable(route = Screen.Analytics.route) {
             AnalyticsScreen()
         }
-//        composable(route = Screen.Leaderboard.route) {
-//            LeaderboardScreen()
-//        }
         composable(route = Screen.Leaderboard.route) {
-            AchievementsScreen()       // ← Achievements on the trophy tab
+            LeaderboardScreen()
         }
+//        composable(route = Screen.Leaderboard.route) {
+//            AchievementsScreen()       // ← Achievements on the trophy tab
+//        }
         composable(route = Screen.Profile.route) {
             ProfileScreen()
         }
