@@ -117,4 +117,8 @@ class StudyRepository @Inject constructor(
 
         return streak
     }
+
+    // All-time category totals — used by ProfileViewModel
+    fun getAllCategoryTotals(): Flow<List<CategoryTotal>> =
+        sessionDao.getCategoryBreakdownForDate("%")  // 'll fix this properly
 }

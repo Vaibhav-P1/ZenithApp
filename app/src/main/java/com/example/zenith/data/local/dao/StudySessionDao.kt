@@ -73,6 +73,15 @@ interface StudySessionDao {
     // Total seconds studied for all time
     @Query("SELECT COALESCE(SUM(durationSeconds), 0) FROM study_sessions")
     fun getTotalSecondsAllTime(): Flow<Int>
+
+    // All-time totals per category
+    @Query("""
+    SELECT category, COALESCE(SUM(durationSeconds), 0) as total
+    FROM study_sessions
+    GROUP BY category
+    ORDER BY total DESC
+""")
+    fun getAllCategoryTotals(): Flow<List<CategoryTotal>>
 }
 
 // ── Helper data class ─────────────────────────────────────────────────────────
