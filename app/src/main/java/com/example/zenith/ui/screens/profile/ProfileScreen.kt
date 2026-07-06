@@ -2,6 +2,7 @@ package com.example.zenith.ui.screens.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.zenith.data.local.dao.CategoryTotal
 import com.example.zenith.ui.theme.*
+import com.example.zenith.viewmodel.AuthState
+import com.example.zenith.viewmodel.AuthViewModel
 import com.example.zenith.viewmodel.ProfileViewModel
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -29,8 +32,12 @@ import com.example.zenith.viewmodel.ProfileViewModel
 
 @Composable
 fun ProfileScreen(
-    viewModel: ProfileViewModel = hiltViewModel()
+    viewModel: ProfileViewModel = hiltViewModel(),
+    authViewModel: AuthViewModel = hiltViewModel(),
+    onNavigateToAchievements: () -> Unit = {}
 ) {
+    val authState by authViewModel.authState.collectAsStateWithLifecycle()
+    val user = (authState as? AuthState.LoggedIn)?.user
     val totalSeconds      by viewModel.totalSeconds.collectAsStateWithLifecycle()
     val currentStreak     by viewModel.currentStreak.collectAsStateWithLifecycle()
     val longestStreak     by viewModel.longestStreak.collectAsStateWithLifecycle()
@@ -48,34 +55,41 @@ fun ProfileScreen(
     ) {
         Spacer(modifier = Modifier.height(56.dp))
 
-        // ── Avatar ────────────────────────────────────────────────────────
+        // ── User info from Google account ─────────────────────────────────
         Box(
             modifier = Modifier
-                .size(80.dp)
+                .size(72.dp)
                 .clip(RoundedCornerShape(50.dp))
                 .background(ZenithSurfaceVar)
                 .border(1.dp, ZenithBorderMid, RoundedCornerShape(50.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector        = Icons.Outlined.Person,
-                contentDescription = "Profile",
-                tint               = ZenithSilver,
-                modifier           = Modifier.size(36.dp)
+            Text(
+                text      = user?.displayName?.firstOrNull()?.toString() ?: "Z",
+                fontSize  = 28.sp,
+                fontWeight = FontWeight.Light,
+                color     = ZenithPlatinum
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text       = "Zenith Student",
+            text       = user?.displayName ?: "Zenith Student",
             fontSize   = 20.sp,
             fontWeight = FontWeight.Light,
             color      = ZenithPlatinum
         )
 
         Text(
-            text     = "${totalSessions} sessions completed",
+            text     = user?.email ?: "",
+            fontSize = 13.sp,
+            color    = ZenithMuted,
+            modifier = Modifier.padding(top = 2.dp)
+        )
+
+        Text(
+            text     = "$totalSessions sessions completed",
             fontSize = 13.sp,
             color    = ZenithMuted,
             modifier = Modifier.padding(top = 4.dp)
@@ -137,6 +151,26 @@ fun ProfileScreen(
             todaySeconds  = todaySeconds,
             currentStreak = currentStreak
         )
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        // ── Sign out ──────────────────────────────────────────────────────
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50.dp))
+                .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(50.dp))
+                .clickable { authViewModel.signOut() }
+                .padding(vertical = 14.dp)
+        ) {
+            Text(
+                text      = "Sign out",
+                fontSize  = 14.sp,
+                color     = ZenithRose,
+                fontWeight = FontWeight.Normal
+            )
+        }
 
         Spacer(modifier = Modifier.height(32.dp))
     }

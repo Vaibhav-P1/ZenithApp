@@ -4,27 +4,33 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedVisibility
+import androidx.activity.viewModels
+import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.zenith.ui.components.TimerState
 import com.example.zenith.ui.components.ZenithBottomNav
 import com.example.zenith.ui.navigation.ZenithNavGraph
+import com.example.zenith.ui.screens.auth.LoginScreen
 import com.example.zenith.ui.screens.home.FocusScreen
 import com.example.zenith.ui.theme.ZenithBlack
 import com.example.zenith.ui.theme.ZenithTheme
+import com.example.zenith.viewmodel.AuthState
+import com.example.zenith.viewmodel.AuthViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    // viewModels() — Activity-scoped ViewModel, survives recomposition
+    private val authViewModel: AuthViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,62 +39,81 @@ class MainActivity : ComponentActivity() {
         setContent {
             ZenithTheme {
 
-                val navController = rememberNavController()
-                val currentBackStack by navController.currentBackStackEntryAsState()
-                val currentRoute = currentBackStack?.destination?.route
+                val authState by authViewModel.authState.collectAsStateWithLifecycle()
 
-                // ── Focus mode state lives HERE — above the Scaffold ──────
-                // This is the key fix. When isFocusModeActive = true,
-                // we render FocusScreen instead of the entire Scaffold.
-                // The bottom nav, scaffold, everything disappears cleanly.
+                val navController   = rememberNavController()
+                val currentBackStack by navController.currentBackStackEntryAsState()
+                val currentRoute     = currentBackStack?.destination?.route
+
                 var isFocusModeActive by remember { mutableStateOf(false) }
                 var focusTimerSeconds by remember { mutableStateOf(0) }
-                var focusTimerState by remember { mutableStateOf(TimerState.IDLE) }
+                var focusTimerState   by remember { mutableStateOf(TimerState.IDLE) }
 
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(ZenithBlack)
                 ) {
-                    // Only render Scaffold when NOT in focus mode
-                    if (!isFocusModeActive) {
-                        Scaffold(
-                            modifier = Modifier.fillMaxSize(),
-                            containerColor = ZenithBlack,
-                            bottomBar = {
-                                ZenithBottomNav(
-                                    currentRoute = currentRoute,
-                                    onNavigate = { route ->
-                                        navController.navigate(route) {
-                                            popUpTo(navController.graph.startDestinationId) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    }
-                                )
-                            }
-                        ) { innerPadding ->
-                            ZenithNavGraph(
-                                navController = navController,
-                                modifier = Modifier.padding(innerPadding),
-                                onEnterFocusMode = { seconds, state ->
-                                    focusTimerSeconds = seconds
-                                    focusTimerState = state
-                                    isFocusModeActive = true
-                                }
+                    when (authState) {
+
+                        // ── Loading — blank screen briefly ────────────────
+                        is AuthState.Loading -> {
+                            Box(modifier = Modifier
+                                .fillMaxSize()
+                                .background(ZenithBlack))
+                        }
+
+                        // ── Not logged in — show login ─────────────────────
+                        is AuthState.LoggedOut,
+                        is AuthState.Error -> {
+                            LoginScreen(
+                                authViewModel = authViewModel,
+                                isLoading     = authState is AuthState.Loading,
+                                error         = (authState as? AuthState.Error)?.message
                             )
                         }
-                    }
 
-                    // Focus Mode — renders above, no Scaffold at all
-                    if (isFocusModeActive) {
-                        FocusScreen(
-                            totalSeconds = focusTimerSeconds,
-                            timerState = focusTimerState,
-                            onExit = { isFocusModeActive = false }
-                        )
+                        // ── Logged in — show main app ──────────────────────
+                        is AuthState.LoggedIn -> {
+                            if (!isFocusModeActive) {
+                                Scaffold(
+                                    modifier       = Modifier.fillMaxSize(),
+                                    containerColor = ZenithBlack,
+                                    bottomBar = {
+                                        ZenithBottomNav(
+                                            currentRoute = currentRoute,
+                                            onNavigate   = { route ->
+                                                navController.navigate(route) {
+                                                    popUpTo(
+                                                        navController.graph.startDestinationId
+                                                    ) { saveState = true }
+                                                    launchSingleTop = true
+                                                    restoreState    = true
+                                                }
+                                            }
+                                        )
+                                    }
+                                ) { innerPadding ->
+                                    ZenithNavGraph(
+                                        navController    = navController,
+                                        modifier         = Modifier.padding(innerPadding),
+                                        onEnterFocusMode = { seconds, state ->
+                                            focusTimerSeconds = seconds
+                                            focusTimerState   = state
+                                            isFocusModeActive = true
+                                        }
+                                    )
+                                }
+                            }
+
+                            if (isFocusModeActive) {
+                                FocusScreen(
+                                    totalSeconds = focusTimerSeconds,
+                                    timerState   = focusTimerState,
+                                    onExit       = { isFocusModeActive = false }
+                                )
+                            }
+                        }
                     }
                 }
             }
