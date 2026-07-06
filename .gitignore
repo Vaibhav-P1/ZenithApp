@@ -17,3 +17,4 @@ local.properties
 /.idea/material_theme_project_new.xml
 /.idea/inspectionProfiles/
 /.idea/vcs.xml
+app/google-services.json
