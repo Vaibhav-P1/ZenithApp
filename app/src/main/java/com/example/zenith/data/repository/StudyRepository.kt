@@ -78,6 +78,14 @@ class StudyRepository @Inject constructor(
         return sessionDao.getTotalSecondsForWeek(startDate, endDate)
     }
 
+    fun getMonthSeconds(): Flow<Int> {
+        val now        = LocalDate.now()
+        val startDate  = now.withDayOfMonth(1).format(dateFormatter)
+        val endDate    = today()
+        return sessionDao.getTotalSecondsForWeek(startDate, endDate)
+        // reuses the same SQL query — between two dates
+    }
+
     fun getTodayCategoryBreakdown(): Flow<List<CategoryTotal>> =
         sessionDao.getCategoryBreakdownForDate(today())
 

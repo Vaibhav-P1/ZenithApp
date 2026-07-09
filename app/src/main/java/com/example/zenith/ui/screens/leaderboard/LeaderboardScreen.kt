@@ -24,6 +24,7 @@ import com.example.zenith.domain.model.LeaderboardEntry
 import com.example.zenith.domain.model.LeaderboardPeriod
 import com.example.zenith.ui.theme.*
 import com.example.zenith.viewmodel.LeaderboardViewModel
+import androidx.compose.material3.CircularProgressIndicator
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LeaderboardScreen
@@ -34,14 +35,15 @@ import com.example.zenith.viewmodel.LeaderboardViewModel
 //   • Conditional styling — rank 1/2/3 get special treatment
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Add isLoading to the screen
 @Composable
 fun LeaderboardScreen(
     viewModel: LeaderboardViewModel = hiltViewModel()
 ) {
     val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
     val entries        by viewModel.leaderboardEntries.collectAsStateWithLifecycle()
+    val isLoading      by viewModel.isLoading.collectAsStateWithLifecycle()
 
-    // Find your entry to show at top
     val myEntry = entries.firstOrNull { it.isCurrentUser }
 
     Column(
@@ -51,7 +53,6 @@ fun LeaderboardScreen(
     ) {
         Spacer(modifier = Modifier.height(56.dp))
 
-        // ── Header ────────────────────────────────────────────────────────
         Column(modifier = Modifier.padding(horizontal = 24.dp)) {
             Text(
                 text          = "Leaderboard",
@@ -61,7 +62,7 @@ fun LeaderboardScreen(
                 letterSpacing = 0.5.sp
             )
             Text(
-                text     = "Top studiers this period",
+                text     = "Real-time global rankings",
                 fontSize = 13.sp,
                 color    = ZenithMuted,
                 modifier = Modifier.padding(top = 4.dp)
@@ -70,7 +71,6 @@ fun LeaderboardScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // ── Period tab selector ───────────────────────────────────────────
         PeriodTabRow(
             selectedPeriod = selectedPeriod,
             onPeriodSelect = viewModel::onPeriodSelect
@@ -78,28 +78,65 @@ fun LeaderboardScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // ── Your rank card ────────────────────────────────────────────────
-        myEntry?.let { entry ->
-            YourRankCard(
-                entry    = entry,
-                modifier = Modifier.padding(horizontal = 24.dp)
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-        }
+        when {
+            // Loading state
+            isLoading -> {
+                Box(
+                    modifier         = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        color       = ZenithPlatinum,
+                        strokeWidth = 1.5.dp,
+                        modifier    = Modifier.size(32.dp)
+                    )
+                }
+            }
 
-        // ── Leaderboard list ──────────────────────────────────────────────
-        // LazyColumn — only renders rows currently visible on screen
-        // Much more efficient than Column for long lists
-        LazyColumn(
-            contentPadding        = PaddingValues(
-                start  = 24.dp,
-                end    = 24.dp,
-                bottom = 32.dp
-            ),
-            verticalArrangement   = Arrangement.spacedBy(8.dp)
-        ) {
-            itemsIndexed(entries) { index, entry ->
-                LeaderboardRow(entry = entry)
+            // Empty state — no one has studied this period yet
+            entries.isEmpty() -> {
+                Box(
+                    modifier         = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text     = "No entries yet",
+                            fontSize = 16.sp,
+                            color    = ZenithSilver
+                        )
+                        Text(
+                            text     = "Complete a session to appear here",
+                            fontSize = 13.sp,
+                            color    = ZenithMuted,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            // Data loaded
+            else -> {
+                myEntry?.let { entry ->
+                    YourRankCard(
+                        entry    = entry,
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
+
+                LazyColumn(
+                    contentPadding      = PaddingValues(
+                        start  = 24.dp,
+                        end    = 24.dp,
+                        bottom = 32.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    itemsIndexed(entries) { _, entry ->
+                        LeaderboardRow(entry = entry)
+                    }
+                }
             }
         }
     }
@@ -361,6 +398,8 @@ private fun LeaderboardRow(
         }
     }
 }
+
+
 
 // ── Formatter ─────────────────────────────────────────────────────────────────
 

@@ -2,6 +2,7 @@ package com.example.zenith.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.zenith.data.remote.FirestoreRepository
 import com.example.zenith.data.repository.StudyRepository
 import com.example.zenith.ui.components.TimerState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,7 +36,8 @@ import javax.inject.Inject
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    private val repository: StudyRepository
+    private val repository: StudyRepository,
+    private val firestoreRepository: FirestoreRepository
 ) : ViewModel() {
 
     // ── Timer state ───────────────────────────────────────────────────────
@@ -106,20 +108,37 @@ class HomeViewModel @Inject constructor(
     fun onStop() {
         timerJob?.cancel()
 
-        // Save the session to Room before resetting
         val duration = _totalSeconds.value
         val category = _selectedCategory.value
         val start    = sessionStartTime
         val end      = System.currentTimeMillis()
 
         viewModelScope.launch {
+            // 1. Save locally first — always
             repository.saveSession(
                 category        = category,
                 durationSeconds = duration,
                 startTime       = start,
                 endTime         = end
             )
+
+            // 2. Sync to Firestore — best effort
+            // Collect current stats and push to leaderboard
+            launch {
+                val todaySeconds  = repository.getTodaySeconds().first()
+                val weekSeconds   = repository.getWeekSeconds().first()
+                val monthSeconds  = repository.getMonthSeconds().first()
+                val allTime       = repository.getTotalSecondsAllTime().first()
+
+                firestoreRepository.syncUserToLeaderboard(
+                    todaySeconds  = todaySeconds,
+                    weekSeconds   = weekSeconds,
+                    monthSeconds  = monthSeconds,
+                    allTimeSeconds = allTime
+                )
+            }
         }
+
 
         // Reset UI state
         _timerState.value  = TimerState.IDLE

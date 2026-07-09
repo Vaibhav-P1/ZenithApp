@@ -5,7 +5,9 @@ import com.example.zenith.domain.model.LeaderboardPeriod
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.tasks.await
 import java.time.LocalDate
@@ -14,30 +16,19 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 // ─────────────────────────────────────────────────────────────────────────────
-// FirestoreRepository — syncs study data to Firestore + reads leaderboard
+// FirestoreRepository — single source of truth for all remote data
 //
-// Firestore structure:
-//
-//   users/
-//     {userId}/
-//       displayName: String
-//       email: String
-//       photoUrl: String
-//       stats/
-//         daily/
-//           {date}/               ← "2024-01-15"
-//             totalSeconds: Int
-//         weekly/
-//           {weekKey}/            ← "2024-W03"
-//             totalSeconds: Int
-//         allTime/
-//           totalSeconds: Int
+// Key design decisions:
+//   • Leaderboard uses a flat structure — one collection per period
+//     Each document = one user. One query = full leaderboard.
+//   • callbackFlow — converts Firestore's real-time listener to a Flow
+//     This means leaderboard updates live without manual refresh.
+//   • Silent fail on writes — local Room is source of truth for own data
 //
 // What you'll learn:
-//   • Firestore structure design
-//   • set() with SetOptions.merge() — upsert without overwriting
-//   • collection().orderBy().limit() — querying leaderboard
-//   • tasks.await() — coroutine-friendly Firebase calls
+//   • callbackFlow — bridges callback APIs (Firestore listeners) to Flow
+//   • addSnapshotListener — Firestore real-time updates
+//   • awaitClose — cleans up listener when Flow is cancelled
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Singleton
@@ -45,53 +36,130 @@ class FirestoreRepository @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val auth: FirebaseAuth
 ) {
+    private val dateFormatter  = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    private val weekFormatter  = DateTimeFormatter.ofPattern("yyyy-'W'ww")
+    private val monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
 
-    private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-    private val weekFormatter = DateTimeFormatter.ofPattern("yyyy-'W'ww")
+    // ── Collection references ─────────────────────────────────────────────
+    private val leaderboardCollection = firestore.collection("leaderboard")
+    private val usersCollection       = firestore.collection("users")
 
-    private val usersCollection = firestore.collection("users")
+    // ── Period key helpers ────────────────────────────────────────────────
+    private fun dailyKey()   = LocalDate.now().format(dateFormatter)
+    private fun weeklyKey()  = LocalDate.now().format(weekFormatter)
+    private fun monthlyKey() = LocalDate.now().format(monthFormatter)
 
-    // ── Upload local stats to Firestore ───────────────────────────────────
-    // Called every time a session is saved locally
+    private fun periodKey(period: LeaderboardPeriod) = when (period) {
+        LeaderboardPeriod.DAILY    -> dailyKey()
+        LeaderboardPeriod.WEEKLY   -> weeklyKey()
+        LeaderboardPeriod.MONTHLY  -> monthlyKey()
+        LeaderboardPeriod.ALL_TIME -> "allTime"
+    }
 
-    suspend fun syncStudyStats(
+    // ─────────────────────────────────────────────────────────────────────
+    // WRITE — called every time a session is stopped locally
+    // Pushes updated stats to leaderboard collection
+    // ─────────────────────────────────────────────────────────────────────
+
+    suspend fun syncUserToLeaderboard(
         todaySeconds: Int,
         weekSeconds: Int,
+        monthSeconds: Int,
         allTimeSeconds: Int
     ) {
-        val userId = auth.currentUser?.uid ?: return
-        val today  = LocalDate.now()
+        val user = auth.currentUser ?: return
 
-        try {
-            val userDoc = usersCollection.document(userId)
+        val displayName  = user.displayName ?: "Anonymous"
+        val photoInitial = displayName.firstOrNull()?.toString() ?: "Z"
 
-            // Daily
-            userDoc.collection("stats")
-                .document("daily_${today.format(dateFormatter)}")
-                .set(mapOf("totalSeconds" to todaySeconds, "date" to today.format(dateFormatter)),
-                    SetOptions.merge())
-                .await()
+        // Write to all four period collections in parallel
+        val periods = mapOf(
+            LeaderboardPeriod.DAILY    to todaySeconds,
+            LeaderboardPeriod.WEEKLY   to weekSeconds,
+            LeaderboardPeriod.MONTHLY  to monthSeconds,
+            LeaderboardPeriod.ALL_TIME to allTimeSeconds
+        )
 
-            // Weekly
-            userDoc.collection("stats")
-                .document("weekly_${today.format(weekFormatter)}")
-                .set(mapOf("totalSeconds" to weekSeconds, "week" to today.format(weekFormatter)),
-                    SetOptions.merge())
-                .await()
-
-            // All time
-            userDoc.collection("stats")
-                .document("allTime")
-                .set(mapOf("totalSeconds" to allTimeSeconds),
-                    SetOptions.merge())
-                .await()
-
-        } catch (e: Exception) {
-            // Silent fail — local data is source of truth, sync is best effort
+        periods.forEach { (period, seconds) ->
+            try {
+                leaderboardCollection
+                    .document(periodKey(period))
+                    .collection("entries")
+                    .document(user.uid)
+                    .set(
+                        mapOf(
+                            "displayName"  to displayName,
+                            "photoInitial" to photoInitial,
+                            "totalSeconds" to seconds,
+                            "userId"       to user.uid,
+                            "updatedAt"    to System.currentTimeMillis()
+                        ),
+                        SetOptions.merge()
+                    )
+                    .await()
+            } catch (e: Exception) {
+                // Silent fail — local data unchanged
+            }
         }
     }
 
-    // ── Save user profile to Firestore ────────────────────────────────────
+    // ─────────────────────────────────────────────────────────────────────
+    // READ — real-time leaderboard listener via callbackFlow
+    //
+    // callbackFlow bridges Firestore's callback-based API to Kotlin Flow.
+    // When Firestore data changes, the Flow emits a new list automatically.
+    // This makes the leaderboard update live without polling.
+    // ─────────────────────────────────────────────────────────────────────
+
+    fun getLeaderboard(period: LeaderboardPeriod): Flow<List<LeaderboardEntry>> =
+        callbackFlow {
+            val myUserId = auth.currentUser?.uid
+
+            val listener = leaderboardCollection
+                .document(periodKey(period))
+                .collection("entries")
+                .orderBy("totalSeconds",
+                    com.google.firebase.firestore.Query.Direction.DESCENDING)
+                .limit(50)          // top 50 users
+                .addSnapshotListener { snapshot, error ->
+
+                    if (error != null) {
+                        // Don't close the flow on error — just emit empty
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+
+                    if (snapshot == null) {
+                        trySend(emptyList())
+                        return@addSnapshotListener
+                    }
+
+                    // Map Firestore documents to LeaderboardEntry
+                    val entries = snapshot.documents.mapIndexedNotNull { index, doc ->
+                        val userId      = doc.getString("userId") ?: return@mapIndexedNotNull null
+                        val displayName = doc.getString("displayName") ?: "Unknown"
+                        val seconds     = doc.getLong("totalSeconds")?.toInt() ?: 0
+                        val isMe        = userId == myUserId
+
+                        LeaderboardEntry(
+                            rank          = index + 1,
+                            userId        = userId,
+                            displayName   = if (isMe) "You" else displayName,
+                            totalSeconds  = seconds,
+                            isCurrentUser = isMe
+                        )
+                    }
+
+                    trySend(entries)
+                }
+
+            // awaitClose — when the Flow collector cancels (e.g. screen leaves),
+            // remove the Firestore listener to prevent memory leaks
+            awaitClose { listener.remove() }
+        }
+
+    // ── Save user profile ─────────────────────────────────────────────────
+
     suspend fun saveUserProfile(
         userId: String,
         displayName: String,
@@ -112,67 +180,6 @@ class FirestoreRepository @Inject constructor(
                 .await()
         } catch (e: Exception) {
             // Silent fail
-        }
-    }
-
-    // ── Fetch leaderboard from Firestore ──────────────────────────────────
-    fun getLeaderboard(period: LeaderboardPeriod): Flow<List<LeaderboardEntry>> = flow {
-        try {
-            val myUserId = auth.currentUser?.uid
-
-            // Query the right stats document based on period
-            val statDoc = when (period) {
-                LeaderboardPeriod.DAILY    ->
-                    "daily_${LocalDate.now().format(dateFormatter)}"
-                LeaderboardPeriod.WEEKLY   ->
-                    "weekly_${LocalDate.now().format(weekFormatter)}"
-                LeaderboardPeriod.MONTHLY,
-                LeaderboardPeriod.ALL_TIME -> "allTime"
-            }
-
-            // Get all users
-            val usersSnapshot = usersCollection.get().await()
-
-            // For each user get their stat for this period
-            val entries = mutableListOf<LeaderboardEntry>()
-
-            usersSnapshot.documents.forEachIndexed { index, userDoc ->
-                val userId      = userDoc.id
-                val displayName = userDoc.getString("displayName") ?: "Unknown"
-
-                val statSnapshot = usersCollection
-                    .document(userId)
-                    .collection("stats")
-                    .document(statDoc)
-                    .get()
-                    .await()
-
-                val seconds = statSnapshot.getLong("totalSeconds")?.toInt() ?: 0
-
-                if (seconds > 0) {
-                    entries.add(
-                        LeaderboardEntry(
-                            rank          = 0,          // assigned after sorting
-                            userId        = userId,
-                            displayName   = if (userId == myUserId) "You" else displayName,
-                            totalSeconds  = seconds,
-                            isCurrentUser = userId == myUserId
-                        )
-                    )
-                }
-            }
-
-            // Sort by seconds and assign ranks
-            val ranked = entries
-                .sortedByDescending { it.totalSeconds }
-                .mapIndexed { index, entry ->
-                    entry.copy(rank = index + 1)
-                }
-
-            emit(ranked)
-
-        } catch (e: Exception) {
-            emit(emptyList())
         }
     }
 }
