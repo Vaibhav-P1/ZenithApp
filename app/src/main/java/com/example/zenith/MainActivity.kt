@@ -20,6 +20,7 @@ import com.example.zenith.ui.components.ZenithBottomNav
 import com.example.zenith.ui.navigation.ZenithNavGraph
 import com.example.zenith.ui.screens.auth.LoginScreen
 import com.example.zenith.ui.screens.home.FocusScreen
+import com.example.zenith.ui.screens.splash.SplashScreen
 import com.example.zenith.ui.theme.ZenithBlack
 import com.example.zenith.ui.theme.ZenithTheme
 import com.example.zenith.viewmodel.AuthState
@@ -37,7 +38,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+
             ZenithTheme {
+                var showSplash by remember { mutableStateOf(true) }
 
                 val authState by authViewModel.authState.collectAsStateWithLifecycle()
 
@@ -54,7 +57,13 @@ class MainActivity : ComponentActivity() {
                         .fillMaxSize()
                         .background(ZenithBlack)
                 ) {
-                    when (authState) {
+                    if (showSplash) {
+                        SplashScreen(
+                            onSplashComplete = { showSplash = false }
+                        )
+                    }
+                    else {
+                        when (authState) {
 
                         // ── Loading — blank screen briefly ────────────────
                         is AuthState.Loading -> {
@@ -114,7 +123,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
-                    }
+}                   }
                 }
             }
         }

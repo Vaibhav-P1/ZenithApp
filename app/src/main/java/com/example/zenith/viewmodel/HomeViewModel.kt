@@ -1,5 +1,6 @@
 package com.example.zenith.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.zenith.data.remote.FirestoreRepository
@@ -113,37 +114,45 @@ class HomeViewModel @Inject constructor(
         val start    = sessionStartTime
         val end      = System.currentTimeMillis()
 
+        Log.d("Zenith", "onStop called — duration: $duration seconds")
+
         viewModelScope.launch {
-            // 1. Save locally first — always
+            // Save locally
             repository.saveSession(
                 category        = category,
                 durationSeconds = duration,
                 startTime       = start,
                 endTime         = end
             )
+            Log.d("Zenith", "Session saved locally")
 
-            // 2. Sync to Firestore — best effort
-            // Collect current stats and push to leaderboard
+            // Sync to Firestore
             launch {
-                val todaySeconds  = repository.getTodaySeconds().first()
-                val weekSeconds   = repository.getWeekSeconds().first()
-                val monthSeconds  = repository.getMonthSeconds().first()
-                val allTime       = repository.getTotalSecondsAllTime().first()
+                try {
+                    val todaySeconds  = repository.getTodaySeconds().first()
+                    val weekSeconds   = repository.getWeekSeconds().first()
+                    val monthSeconds  = repository.getMonthSeconds().first()
+                    val allTime       = repository.getTotalSecondsAllTime().first()
 
-                firestoreRepository.syncUserToLeaderboard(
-                    todaySeconds  = todaySeconds,
-                    weekSeconds   = weekSeconds,
-                    monthSeconds  = monthSeconds,
-                    allTimeSeconds = allTime
-                )
+                    Log.d("Zenith", "Stats — today: $todaySeconds, week: $weekSeconds, allTime: $allTime")
+
+                    firestoreRepository.syncUserToLeaderboard(
+                        todaySeconds   = todaySeconds,
+                        weekSeconds    = weekSeconds,
+                        monthSeconds   = monthSeconds,
+                        allTimeSeconds = allTime
+                    )
+                    Log.d("Zenith", "Firestore sync completed")
+
+                } catch (e: Exception) {
+                    Log.e("Zenith", "Firestore sync failed: ${e.message}", e)
+                }
             }
         }
 
-
-        // Reset UI state
-        _timerState.value  = TimerState.IDLE
+        _timerState.value   = TimerState.IDLE
         _totalSeconds.value = 0
-        sessionStartTime   = 0L
+        sessionStartTime    = 0L
     }
 
     fun onCategorySelect(category: String) {

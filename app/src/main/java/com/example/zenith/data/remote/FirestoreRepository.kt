@@ -1,5 +1,6 @@
 package com.example.zenith.data.remote
 
+import android.util.Log
 import com.example.zenith.domain.model.LeaderboardEntry
 import com.example.zenith.domain.model.LeaderboardPeriod
 import com.google.firebase.auth.FirebaseAuth
@@ -67,12 +68,19 @@ class FirestoreRepository @Inject constructor(
         monthSeconds: Int,
         allTimeSeconds: Int
     ) {
-        val user = auth.currentUser ?: return
+        val user = auth.currentUser
+        Log.d("Zenith", "syncUserToLeaderboard — user: ${user?.uid}")
+
+        if (user == null) {
+            Log.e("Zenith", "No authenticated user — skipping Firestore sync")
+            return
+        }
 
         val displayName  = user.displayName ?: "Anonymous"
         val photoInitial = displayName.firstOrNull()?.toString() ?: "Z"
 
-        // Write to all four period collections in parallel
+        Log.d("Zenith", "Writing to Firestore as: $displayName")
+
         val periods = mapOf(
             LeaderboardPeriod.DAILY    to todaySeconds,
             LeaderboardPeriod.WEEKLY   to weekSeconds,
@@ -82,6 +90,9 @@ class FirestoreRepository @Inject constructor(
 
         periods.forEach { (period, seconds) ->
             try {
+                val path = "${periodKey(period)}/entries/${user.uid}"
+                Log.d("Zenith", "Writing $seconds seconds to leaderboard/$path")
+
                 leaderboardCollection
                     .document(periodKey(period))
                     .collection("entries")
@@ -97,8 +108,11 @@ class FirestoreRepository @Inject constructor(
                         SetOptions.merge()
                     )
                     .await()
+
+                Log.d("Zenith", "✓ Written to period: $period")
+
             } catch (e: Exception) {
-                // Silent fail — local data unchanged
+                Log.e("Zenith", "✗ Failed to write period $period: ${e.message}", e)
             }
         }
     }
