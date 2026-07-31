@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -32,25 +33,22 @@ class MainActivity : ComponentActivity() {
 
     // viewModels() — Activity-scoped ViewModel, survives recomposition
     private val authViewModel: AuthViewModel by viewModels()
-
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
         setContent {
-
             ZenithTheme {
                 var showSplash by remember { mutableStateOf(true) }
-
                 val authState by authViewModel.authState.collectAsStateWithLifecycle()
-
-                val navController   = rememberNavController()
+                val navController = rememberNavController()
                 val currentBackStack by navController.currentBackStackEntryAsState()
-                val currentRoute     = currentBackStack?.destination?.route
+                val currentRoute = currentBackStack?.destination?.route
 
                 var isFocusModeActive by remember { mutableStateOf(false) }
                 var focusTimerSeconds by remember { mutableStateOf(0) }
-                var focusTimerState   by remember { mutableStateOf(TimerState.IDLE) }
+                var focusTimerState by remember { mutableStateOf(TimerState.IDLE) }
 
                 Box(
                     modifier = Modifier
@@ -58,74 +56,69 @@ class MainActivity : ComponentActivity() {
                         .background(ZenithBlack)
                 ) {
                     if (showSplash) {
-                        SplashScreen(
-                            onSplashComplete = { showSplash = false }
-                        )
-                    }
-                    else {
+                        SplashScreen(onSplashComplete = { showSplash = false })
+                    } else {
                         when (authState) {
-
-                        // ── Loading — blank screen briefly ────────────────
-                        is AuthState.Loading -> {
-                            Box(modifier = Modifier
-                                .fillMaxSize()
-                                .background(ZenithBlack))
-                        }
-
-                        // ── Not logged in — show login ─────────────────────
-                        is AuthState.LoggedOut,
-                        is AuthState.Error -> {
-                            LoginScreen(
-                                authViewModel = authViewModel,
-                                isLoading     = authState is AuthState.Loading,
-                                error         = (authState as? AuthState.Error)?.message
-                            )
-                        }
-
-                        // ── Logged in — show main app ──────────────────────
-                        is AuthState.LoggedIn -> {
-                            if (!isFocusModeActive) {
-                                Scaffold(
-                                    modifier       = Modifier.fillMaxSize(),
-                                    containerColor = ZenithBlack,
-                                    bottomBar = {
-                                        ZenithBottomNav(
-                                            currentRoute = currentRoute,
-                                            onNavigate   = { route ->
-                                                navController.navigate(route) {
-                                                    popUpTo(
-                                                        navController.graph.startDestinationId
-                                                    ) { saveState = true }
-                                                    launchSingleTop = true
-                                                    restoreState    = true
+                            is AuthState.Loading -> {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(ZenithBlack)
+                                )
+                            }
+                            is AuthState.LoggedOut,
+                            is AuthState.Error -> {
+                                LoginScreen(
+                                    authViewModel = authViewModel,
+                                    isLoading = authState is AuthState.Loading,
+                                    error = (authState as? AuthState.Error)?.message
+                                )
+                            }
+                            is AuthState.LoggedIn -> {
+                                if (!isFocusModeActive) {
+                                    Scaffold(
+                                        modifier = Modifier.fillMaxSize(),
+                                        containerColor = ZenithBlack,
+                                        bottomBar = {
+                                            // NavigationBarHeight padding so glass nav
+                                            // sits above system nav bar
+                                            ZenithBottomNav(
+                                                currentRoute = currentRoute,
+                                                onNavigate = { route ->
+                                                    navController.navigate(route) {
+                                                        popUpTo(
+                                                            navController.graph.startDestinationId
+                                                        ) { saveState = true }
+                                                        launchSingleTop = true
+                                                        restoreState = true
+                                                    }
                                                 }
+                                            )
+                                        }
+                                    ) { innerPadding ->
+                                        ZenithNavGraph(
+                                            navController = navController,
+                                            modifier = Modifier.padding(innerPadding),
+                                            onEnterFocusMode = { seconds, state ->
+                                                focusTimerSeconds = seconds
+                                                focusTimerState = state
+                                                isFocusModeActive = true
                                             }
                                         )
                                     }
-                                ) { innerPadding ->
-                                    ZenithNavGraph(
-                                        navController    = navController,
-                                        modifier         = Modifier.padding(innerPadding),
-                                        onEnterFocusMode = { seconds, state ->
-                                            focusTimerSeconds = seconds
-                                            focusTimerState   = state
-                                            isFocusModeActive = true
-                                        }
+                                }
+                                if (isFocusModeActive) {
+                                    FocusScreen(
+                                        totalSeconds = focusTimerSeconds,
+                                        timerState = focusTimerState,
+                                        onExit = { isFocusModeActive = false }
                                     )
                                 }
                             }
-
-                            if (isFocusModeActive) {
-                                FocusScreen(
-                                    totalSeconds = focusTimerSeconds,
-                                    timerState   = focusTimerState,
-                                    onExit       = { isFocusModeActive = false }
-                                )
-                            }
                         }
-}                   }
+                    }
                 }
             }
         }
     }
-}
+    }

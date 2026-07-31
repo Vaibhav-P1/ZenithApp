@@ -53,7 +53,13 @@ fun ProfileScreen(
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(56.dp))
+//        Spacer(modifier = Modifier.height(56.dp))
+
+        val statusBarHeight = WindowInsets.statusBars
+            .asPaddingValues()
+            .calculateTopPadding()
+
+        Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
 
         // ── User info from Google account ─────────────────────────────────
         Box(

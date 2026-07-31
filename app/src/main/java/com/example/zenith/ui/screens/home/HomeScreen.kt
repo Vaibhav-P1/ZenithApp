@@ -9,7 +9,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -63,10 +65,18 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(ZenithBlack)
-            .padding(horizontal = 24.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(56.dp))
+//        Spacer(modifier = Modifier.height(56.dp))
+
+        val statusBarHeight = WindowInsets.statusBars
+            .asPaddingValues()
+            .calculateTopPadding()
+
+        Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
 
         ZenithTopLabel(
             timerState       = timerState,

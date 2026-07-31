@@ -51,7 +51,13 @@ fun LeaderboardScreen(
             .fillMaxSize()
             .background(ZenithBlack)
     ) {
-        Spacer(modifier = Modifier.height(56.dp))
+//        Spacer(modifier = Modifier.height(56.dp))
+
+        val statusBarHeight = WindowInsets.statusBars
+            .asPaddingValues()
+            .calculateTopPadding()
+
+        Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
 
         Column(modifier = Modifier.padding(horizontal = 24.dp)) {
             Text(

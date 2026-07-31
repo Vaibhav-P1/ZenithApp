@@ -55,10 +55,14 @@ fun ZenithBottomNav(
     currentRoute: String?,
     onNavigate: (String) -> Unit
 ) {
+    val navBarInsets = WindowInsets.navigationBars
+    val navBarHeight = navBarInsets.asPaddingValues().calculateBottomPadding()
     // Outer container — full width, centers the pill
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            // Push the nav bar up by the system nav bar height
+            .padding(bottom = navBarHeight)
             .padding(horizontal = 0.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
