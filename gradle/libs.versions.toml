@@ -23,6 +23,7 @@ googleIdentity     = "1.1.1"
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycleRuntimeKtx" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-media = { group = "androidx.media", name = "media", version = "1.7.0" }
 
 # Firebase
 firebase-bom            = { group = "com.google.firebase", name = "firebase-bom",                    version.ref = "firebaseBom" }

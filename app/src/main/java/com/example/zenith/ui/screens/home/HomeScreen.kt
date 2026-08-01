@@ -1,5 +1,7 @@
 package com.example.zenith.ui.screens.home
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -52,6 +54,21 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     onEnterFocusMode: (seconds: Int, state: TimerState) -> Unit
 ) {
+    val notificationPermissionLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { /* Optional: handle granted/denied */ }
+
+    // ── Wrapped start action — requests permission then starts ────────────
+    val handleStart = {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(
+                android.Manifest.permission.POST_NOTIFICATIONS
+            )
+        }
+        viewModel.onStart()
+    }
+
     val timerState       by viewModel.timerState.collectAsStateWithLifecycle()
     val totalSeconds     by viewModel.totalSeconds.collectAsStateWithLifecycle()
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
@@ -94,7 +111,7 @@ fun HomeScreen(
 
         TimerControls(
             timerState = timerState,
-            onStart    = viewModel::onStart,
+            onStart    = handleStart,
             onPause    = viewModel::onPause,
             onResume   = viewModel::onResume,
             onStop     = viewModel::onStop

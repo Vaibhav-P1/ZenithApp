@@ -13,6 +13,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -26,6 +27,7 @@ import com.example.zenith.ui.theme.ZenithBlack
 import com.example.zenith.ui.theme.ZenithTheme
 import com.example.zenith.viewmodel.AuthState
 import com.example.zenith.viewmodel.AuthViewModel
+import com.example.zenith.viewmodel.HomeViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -49,6 +51,11 @@ class MainActivity : ComponentActivity() {
                 var isFocusModeActive by remember { mutableStateOf(false) }
                 var focusTimerSeconds by remember { mutableStateOf(0) }
                 var focusTimerState by remember { mutableStateOf(TimerState.IDLE) }
+
+                // For live update on focus screen
+//                val homeViewModel: HomeViewModel = hiltViewModel()
+//                val liveFocusSeconds by homeViewModel.totalSeconds.collectAsStateWithLifecycle()
+//                val liveFocusTimerState by homeViewModel.timerState.collectAsStateWithLifecycle()
 
                 Box(
                     modifier = Modifier
@@ -75,6 +82,14 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             is AuthState.LoggedIn -> {
+                                // Get HomeViewModel at activity scope so it's the SAME instance
+                                // as the one HomeScreen uses — shares the same timer state
+                                val homeViewModel: HomeViewModel = hiltViewModel()
+                                val liveTotalSeconds by homeViewModel.totalSeconds
+                                    .collectAsStateWithLifecycle()
+                                val liveTimerState by homeViewModel.timerState
+                                    .collectAsStateWithLifecycle()
+
                                 if (!isFocusModeActive) {
                                     Scaffold(
                                         modifier = Modifier.fillMaxSize(),
@@ -99,9 +114,7 @@ class MainActivity : ComponentActivity() {
                                         ZenithNavGraph(
                                             navController = navController,
                                             modifier = Modifier.padding(innerPadding),
-                                            onEnterFocusMode = { seconds, state ->
-                                                focusTimerSeconds = seconds
-                                                focusTimerState = state
+                                            onEnterFocusMode = { _, _ ->
                                                 isFocusModeActive = true
                                             }
                                         )
@@ -109,9 +122,9 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if (isFocusModeActive) {
                                     FocusScreen(
-                                        totalSeconds = focusTimerSeconds,
-                                        timerState = focusTimerState,
-                                        onExit = { isFocusModeActive = false }
+                                        totalSeconds = liveTotalSeconds,       // ← live, updates every second
+                                        timerState   = liveTimerState,    // ← live state
+                                        onExit       = { isFocusModeActive = false }
                                     )
                                 }
                             }

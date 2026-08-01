@@ -97,4 +97,6 @@ dependencies {
     implementation(libs.google.identity)
 
     implementation("com.google.firebase:firebase-analytics")
+
+    implementation(libs.androidx.media)
 }

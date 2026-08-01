@@ -62,6 +62,7 @@ fun FocusScreen(
     // We restore to unspecified (system decides) when it closes.
     DisposableEffect(Unit) {
         val activity = context.findActivity()
+        val originalOrientation = activity?.requestedOrientation
 
         // Force landscape — works regardless of auto-rotate setting
         activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -94,6 +95,12 @@ fun FocusScreen(
         animationSpec = tween(durationMillis = 1000),
         label         = "hintAlpha"
     )
+
+    // Format seconds to HH:MM:SS
+    val hours   = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
+    val seconds = totalSeconds % 60
+    val timeText = "%02d:%02d:%02d".format(hours, minutes, seconds)
 
     // ── Root — full screen, tap anywhere to exit ──────────────────────────
     Box(

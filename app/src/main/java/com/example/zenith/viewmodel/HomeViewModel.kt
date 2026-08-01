@@ -1,12 +1,15 @@
 package com.example.zenith.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.zenith.data.remote.FirestoreRepository
 import com.example.zenith.data.repository.StudyRepository
+import com.example.zenith.service.StudyTimerService
 import com.example.zenith.ui.components.TimerState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -38,7 +41,8 @@ import javax.inject.Inject
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: StudyRepository,
-    private val firestoreRepository: FirestoreRepository
+    private val firestoreRepository: FirestoreRepository,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     // ── Timer state ───────────────────────────────────────────────────────
@@ -94,16 +98,27 @@ class HomeViewModel @Inject constructor(
         sessionStartTime = System.currentTimeMillis()
         _timerState.value = TimerState.RUNNING
         startTicking()
+
+        // Start foreground service
+        context.startForegroundService(
+            StudyTimerService.startIntent(context, _selectedCategory.value)
+        )
     }
 
     fun onPause() {
         _timerState.value = TimerState.PAUSED
         timerJob?.cancel()  // stop the tick coroutine
+
+        // Pause notification
+        context.startService(StudyTimerService.pauseIntent(context))
     }
 
     fun onResume() {
         _timerState.value = TimerState.RUNNING
         startTicking()      // restart ticking from current seconds
+
+        // Resume notification
+        context.startService(StudyTimerService.resumeIntent(context))
     }
 
     fun onStop() {
@@ -114,7 +129,8 @@ class HomeViewModel @Inject constructor(
         val start    = sessionStartTime
         val end      = System.currentTimeMillis()
 
-        Log.d("Zenith", "onStop called — duration: $duration seconds")
+        // Stop service first
+        context.startService(StudyTimerService.stopIntent(context))
 
         viewModelScope.launch {
             // Save locally
@@ -124,7 +140,6 @@ class HomeViewModel @Inject constructor(
                 startTime       = start,
                 endTime         = end
             )
-            Log.d("Zenith", "Session saved locally")
 
             // Sync to Firestore
             launch {
@@ -134,15 +149,12 @@ class HomeViewModel @Inject constructor(
                     val monthSeconds  = repository.getMonthSeconds().first()
                     val allTime       = repository.getTotalSecondsAllTime().first()
 
-                    Log.d("Zenith", "Stats — today: $todaySeconds, week: $weekSeconds, allTime: $allTime")
-
                     firestoreRepository.syncUserToLeaderboard(
                         todaySeconds   = todaySeconds,
                         weekSeconds    = weekSeconds,
                         monthSeconds   = monthSeconds,
                         allTimeSeconds = allTime
                     )
-                    Log.d("Zenith", "Firestore sync completed")
 
                 } catch (e: Exception) {
                     Log.e("Zenith", "Firestore sync failed: ${e.message}", e)
@@ -154,6 +166,7 @@ class HomeViewModel @Inject constructor(
         _totalSeconds.value = 0
         sessionStartTime    = 0L
     }
+
 
     fun onCategorySelect(category: String) {
         // Only allow category change when timer is idle
