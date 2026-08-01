@@ -150,7 +150,7 @@ class StudyTimerService : Service() {
         val timeText = formatSeconds(elapsedSeconds)
         val statusText = if (isRunning) "Studying" else "Paused"
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder( this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)   // we'll create this
             .setContentTitle("$statusText • $category")
             .setContentText(timeText)

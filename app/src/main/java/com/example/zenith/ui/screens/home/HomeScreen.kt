@@ -4,9 +4,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -14,7 +16,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.zenith.data.local.entity.Category
+import com.example.zenith.ui.components.AddCategorySheet
 import com.example.zenith.ui.components.TimerAura
 import com.example.zenith.ui.components.TimerDisplay
 import com.example.zenith.ui.components.TimerState
@@ -44,9 +50,7 @@ import com.example.zenith.viewmodel.HomeViewModel
 // This saves battery vs plain collectAsState().
 // ─────────────────────────────────────────────────────────────────────────────
 
-private val defaultCategories = listOf(
-    "DSA", "Android", "DBMS", "OS", "CN", "ML", "Aptitude"
-)
+
 
 @Composable
 fun HomeScreen(
@@ -75,6 +79,12 @@ fun HomeScreen(
     val todaySeconds     by viewModel.todaySeconds.collectAsStateWithLifecycle()
     val weekSeconds      by viewModel.weekSeconds.collectAsStateWithLifecycle()
     val currentStreak    by viewModel.currentStreak.collectAsStateWithLifecycle()
+
+    // ── Category sheet state ──────────────────────────────────────────────
+    var showAddSheet      by remember { mutableStateOf(false) }
+    var categoryToDelete  by remember { mutableStateOf<Category?>(null) }
+
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
 
 
     // Normal home UI always in the tree
@@ -130,9 +140,12 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(40.dp))
 
         CategorySelector(
-            categories       = defaultCategories,
+            categories       = categories,
             selectedCategory = selectedCategory,
-            onCategorySelect = viewModel::onCategorySelect
+            timerRunning     = timerState != TimerState.IDLE,
+            onCategorySelect = viewModel::onCategorySelect,
+            onAddClick       = { showAddSheet = true },
+            onDeleteRequest  = { categoryToDelete = it }
         )
 
         Spacer(modifier = Modifier.height(40.dp))
@@ -142,6 +155,27 @@ fun HomeScreen(
             weekSeconds   = weekSeconds,
             currentStreak = currentStreak
         )
+
+        // ── Add category bottom sheet ─────────────────────────────────────────
+        if (showAddSheet) {
+            AddCategorySheet(
+                onDismiss = { showAddSheet = false },
+                onAdd     = { name -> viewModel.addCategory(name) }
+            )
+        }
+
+        // ── Delete confirmation dialog ────────────────────────────────────────
+        categoryToDelete?.let { category ->
+            DeleteCategoryDialog(
+                categoryName = category.name,
+                isDefault    = category.isDefault,
+                onConfirm    = {
+                    viewModel.deleteCategory(category)
+                    categoryToDelete = null
+                },
+                onDismiss = { categoryToDelete = null }
+            )
+        }
     }
 
 
@@ -285,11 +319,14 @@ private fun ZenithSecondaryButton(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun CategorySelector(
-    categories: List<String>,
+    categories: List<Category>,
     selectedCategory: String,
-    onCategorySelect: (String) -> Unit
+    timerRunning: Boolean,
+    onCategorySelect: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onDeleteRequest: (Category) -> Unit
 ) {
-    Column {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text          = "Category",
             fontSize      = 11.sp,
@@ -297,53 +334,143 @@ private fun CategorySelector(
             letterSpacing = 1.0.sp,
             modifier      = Modifier.padding(bottom = 12.dp)
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(categories) { category ->
+
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding        = PaddingValues(horizontal = 2.dp)
+        ) {
+            items(
+                items = categories,
+                key   = { it.id }
+            ) { category ->
                 CategoryChip(
-                    label      = category,
-                    isSelected = category == selectedCategory,
-                    onClick    = { onCategorySelect(category) }
+                    label        = category.name,
+                    isSelected   = category.name == selectedCategory,
+                    timerRunning = timerRunning,
+                    onClick      = { onCategorySelect(category.name) },
+                    onLongPress  = { onDeleteRequest(category) }
                 )
+            }
+
+            // ── Add button — always last ──────────────────────────────────
+            item {
+                AddCategoryChip(onClick = onAddClick)
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CategoryChip(
     label: String,
     isSelected: Boolean,
-    onClick: () -> Unit
+    timerRunning: Boolean,
+    onClick: () -> Unit,
+    onLongPress: () -> Unit
 ) {
-    val backgroundColor by animateColorAsState(
-        targetValue = if (isSelected) ZenithSurfaceVar else Color.Transparent,
-        label       = "chipBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) ZenithBorderStrong else ZenithBorderSubtle,
-        label       = "chipBorder"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (isSelected) ZenithPlatinum else ZenithSilver,
-        label       = "chipText"
-    )
-
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .clip(RoundedCornerShape(50.dp))
-            .background(backgroundColor)
-            .border(1.dp, borderColor, RoundedCornerShape(50.dp))
+            .background(
+                if (isSelected) ZenithSurfaceVar else Color.Transparent
+            )
+            .border(
+                width = 1.dp,
+                color = if (isSelected) ZenithBorderStrong else ZenithBorderMid,
+                shape = RoundedCornerShape(50.dp)
+            )
+            .combinedClickable(
+                onClick    = {
+                    // Can't switch category while timer is running
+                    if (!timerRunning) onClick()
+                },
+                onLongClick = onLongPress
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text       = label.take(14) + if (label.length > 14) "…" else "",
+            fontSize   = 13.sp,
+            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+            color      = if (isSelected) ZenithPlatinum else ZenithSilver,
+            maxLines   = 1
+        )
+    }
+}
+
+@Composable
+private fun AddCategoryChip(onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50.dp))
+            .background(Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = ZenithBorderMid,
+                shape = RoundedCornerShape(50.dp)
+            )
             .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text(
-            text       = label,
+            text       = "+ Add",
             fontSize   = 13.sp,
-            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-            color      = textColor
+            fontWeight = FontWeight.Normal,
+            color      = ZenithSilver
         )
     }
+}
+
+@Composable
+private fun DeleteCategoryDialog(
+    categoryName: String,
+    isDefault: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest  = onDismiss,
+        containerColor    = ZenithSurface,
+        titleContentColor = ZenithPlatinum,
+        textContentColor  = ZenithSilver,
+        title = {
+            Text(
+                text       = "Delete \"$categoryName\"?",
+                fontSize   = 17.sp,
+                fontWeight = FontWeight.Light
+            )
+        },
+        text = {
+            Text(
+                text     = if (isDefault)
+                    "This is a default category. Your past sessions will remain in your history."
+                else
+                    "Your past sessions in this category will remain in your history.",
+                fontSize = 14.sp,
+                color    = ZenithSilver
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text  = "Delete",
+                    color = ZenithRose,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text  = "Cancel",
+                    color = ZenithSilver
+                )
+            }
+        }
+    )
 }
 
 @Composable

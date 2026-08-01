@@ -2,6 +2,9 @@ package com.example.zenith.data.local.database
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.zenith.data.local.dao.CategoryDao
 import com.example.zenith.data.local.dao.StudySessionDao
 import dagger.Module
 import dagger.Provides
@@ -25,6 +28,44 @@ import javax.inject.Singleton
 //   • Room.databaseBuilder — the correct way to build a Room database
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────────────────────
+// DatabaseModule — updated with migration and category DAO
+//
+// MIGRATION_1_2: Creates the categories table on existing installs.
+// Without this, upgrading from version 1 would crash with
+// "no such table: categories".
+//
+// What you'll learn:
+//   • Room migrations — how to safely alter database schema
+//   • Migration object — runs SQL to bring old schema to new schema
+//   • Seeding — inserting default data after migration
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Migration from version 1 to 2 — adds categories table
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("""
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                isDefault INTEGER NOT NULL DEFAULT 0,
+                createdAt INTEGER NOT NULL DEFAULT 0
+            )
+        """)
+    }
+}
+
+// Default categories seeded on first launch
+val DEFAULT_CATEGORIES = listOf(
+    "DSA",
+    "Dev",
+    "CSE Core",
+    "OS",
+    "CN",
+    "DBMS",
+    "Aptitude"
+)
+
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
@@ -37,13 +78,19 @@ object DatabaseModule {
         return Room.databaseBuilder(
             context,
             AppDatabase::class.java,
-            "zenith_database"       // filename on disk
-        ).build()
+            "zenith_database"
+        )
+            .addMigrations(MIGRATION_1_2)   // ← handles existing installs
+            .build()
     }
 
     @Provides
     @Singleton
-    fun provideSessionDao(database: AppDatabase): StudySessionDao {
-        return database.sessionDao
-    }
+    fun provideSessionDao(database: AppDatabase): StudySessionDao =
+        database.sessionDao
+
+    @Provides
+    @Singleton
+    fun provideCategoryDao(database: AppDatabase): CategoryDao =
+        database.categoryDao
 }

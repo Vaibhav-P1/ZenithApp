@@ -15,6 +15,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import com.example.zenith.data.local.entity.Category
+import com.example.zenith.data.repository.AddCategoryResult
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HomeViewModel — owns all state for the Home screen
@@ -172,6 +174,37 @@ class HomeViewModel @Inject constructor(
         // Only allow category change when timer is idle
         if (_timerState.value == TimerState.IDLE) {
             _selectedCategory.value = category
+        }
+    }
+
+    // ── Categories ────────────────────────────────────────────────────────
+    val categories: StateFlow<List<Category>> = repository.getAllCategories()
+        .stateIn(
+            scope        = viewModelScope,
+            started      = SharingStarted.WhileSubscribed(5000),
+            initialValue = emptyList()
+        )
+
+    // Seed defaults on first launch
+    init {
+        viewModelScope.launch {
+            repository.seedDefaultCategories()
+        }
+    }
+
+    suspend fun addCategory(name: String): AddCategoryResult =
+        repository.addCategory(name)
+
+    fun deleteCategory(category: Category) {
+        viewModelScope.launch {
+            repository.deleteCategory(category)
+
+            // If deleted category was selected, switch to first available
+            if (_selectedCategory.value == category.name) {
+                val remaining = categories.value
+                    .filter { it.name != category.name }
+                _selectedCategory.value = remaining.firstOrNull()?.name ?: ""
+            }
         }
     }
 

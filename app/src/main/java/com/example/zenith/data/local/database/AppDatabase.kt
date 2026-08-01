@@ -2,6 +2,8 @@ package com.example.zenith.data.local.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.example.zenith.data.local.dao.CategoryDao
+import com.example.zenith.data.local.entity.Category
 import com.example.zenith.data.local.dao.StudySessionDao
 import com.example.zenith.data.local.entity.StudySession
 
@@ -24,12 +26,11 @@ import com.example.zenith.data.local.entity.StudySession
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Database(
-    entities  = [StudySession::class],
-    version   = 1,
+    entities  = [StudySession::class, Category::class],
+    version   = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
-
-    // Room generates the actual implementation of this DAO
     abstract val sessionDao: StudySessionDao
+    abstract val categoryDao: CategoryDao
 }

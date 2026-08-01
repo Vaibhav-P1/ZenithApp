@@ -1,13 +1,17 @@
 package com.example.zenith.data.repository
 
+import com.example.zenith.data.local.dao.CategoryDao
 import com.example.zenith.data.local.dao.CategoryTotal
 import com.example.zenith.data.local.dao.StudySessionDao
+import com.example.zenith.data.local.database.DEFAULT_CATEGORIES
 import com.example.zenith.data.local.entity.StudySession
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.example.zenith.data.local.entity.Category
+
 
 // ─────────────────────────────────────────────────────────────────────────────
 // StudyRepository — the single source of truth for study data
@@ -30,7 +34,8 @@ import javax.inject.Singleton
 
 @Singleton
 class StudyRepository @Inject constructor(
-    private val sessionDao: StudySessionDao
+    private val sessionDao: StudySessionDao,
+    private val categoryDao: CategoryDao
 ) {
 
     // ── Date formatter ────────────────────────────────────────────────────
@@ -126,7 +131,54 @@ class StudyRepository @Inject constructor(
         return streak
     }
 
+    // ── Category methods ──────────────────────────────────────────────────
+
+    fun getAllCategories(): Flow<List<Category>> =
+        categoryDao.getAllCategories()
+
+    suspend fun addCategory(name: String): AddCategoryResult {
+        val trimmed = name.trim()
+
+        // Validation
+        if (trimmed.isEmpty()) return AddCategoryResult.EmptyName
+        if (trimmed.length > 20) return AddCategoryResult.TooLong
+        if (categoryDao.countByName(trimmed) > 0) return AddCategoryResult.Duplicate
+
+        categoryDao.insertCategory(
+            Category(name = trimmed, isDefault = false)
+        )
+        return AddCategoryResult.Success
+    }
+
+    suspend fun deleteCategory(category: Category) {
+        categoryDao.deleteCategory(category)
+    }
+
+    // Seed default categories — called from ViewModel on first launch
+    suspend fun seedDefaultCategories() {
+        if (categoryDao.count() > 0) return   // already seeded
+
+        DEFAULT_CATEGORIES.forEach { name ->
+            categoryDao.insertCategory(
+                Category(
+                    name      = name,
+                    isDefault = true,
+                    createdAt = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+
     // All-time category totals — used by ProfileViewModel
     fun getAllCategoryTotals(): Flow<List<CategoryTotal>> =
         sessionDao.getCategoryBreakdownForDate("%")  // 'll fix this properly
+}
+
+// Result type for adding a category — cleaner than throwing exceptions
+sealed class AddCategoryResult {
+    data object Success   : AddCategoryResult()
+    data object EmptyName : AddCategoryResult()
+    data object TooLong   : AddCategoryResult()
+    data object Duplicate : AddCategoryResult()
 }
