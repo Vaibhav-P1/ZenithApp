@@ -8,6 +8,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,68 +27,151 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.zenith.R
+import com.example.zenith.data.local.dao.CategoryTotal
 import com.example.zenith.ui.theme.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ShareCardPreview — card preview + PNG export
-//
-// The correct pattern for rememberGraphicsLayer in Compose 1.7+:
-//   1. rememberGraphicsLayer() — creates the layer
-//   2. Modifier.drawWithContent { layer.record { drawContent() }; drawLayer(layer) }
-//      applied directly to the composable you want to capture
-//   3. graphicsLayer.toImageBitmap() in a coroutine to get the bitmap
+// ShareCardPreview — Zenith Signature Shareable Progress Card
+// Features:
+//   • Timeframe Selector: Today (Daily Wrap-Up) | Week (Weekly Summary) | Month (Monthly Milestone)
+//   • Accurate Subject Matching — Subjects displayed strictly match timeframe focus time
+//   • Strict 30-Minute Threshold Rule — Shows 30m+ focus subjects
+//   • Large Zenith Outline Logo & High-Res Clean Anime Background Wallpaper
 // ─────────────────────────────────────────────────────────────────────────────
+
+enum class ShareTimeframe(val label: String, val badgeTitle: String) {
+    TODAY("Today", "DAILY WRAP-UP"),
+    WEEK("This Week", "WEEKLY SUMMARY"),
+    MONTH("This Month", "MONTHLY MILESTONE")
+}
 
 @Composable
 fun ShareCardPreview(
     totalSeconds: Int,
     todaySeconds: Int,
-    currentStreak: Int
+    weekSeconds: Int,
+    monthSeconds: Int,
+    currentStreak: Int,
+    todayBreakdown: List<CategoryTotal> = emptyList(),
+    weekBreakdown: List<CategoryTotal> = emptyList(),
+    monthBreakdown: List<CategoryTotal> = emptyList(),
+    userName: String = "Zenith Student"
 ) {
     val context       = LocalContext.current
     val scope         = rememberCoroutineScope()
     val graphicsLayer = rememberGraphicsLayer()
 
-    val totalHours   = totalSeconds / 3600
-    val todayHours   = todaySeconds / 3600
-    val todayMinutes = (todaySeconds % 3600) / 60
-    val dateStr      = LocalDate.now()
-        .format(DateTimeFormatter.ofPattern("dd MMM yyyy"))
+    var selectedTimeframe by remember { mutableStateOf(ShareTimeframe.TODAY) }
 
-    Column {
+    // Select focus seconds & category breakdown depending on active timeframe
+    val activeSeconds = when (selectedTimeframe) {
+        ShareTimeframe.TODAY -> todaySeconds
+        ShareTimeframe.WEEK  -> weekSeconds
+        ShareTimeframe.MONTH -> monthSeconds
+    }
 
-        // ── Card preview ──────────────────────────────────────────────────
-        // drawWithContent modifier captures this composable into graphicsLayer
-        // The layer.record block draws the content into the layer.
-        // drawLayer(graphicsLayer) then draws it to screen as normal.
-        ShareCard(
+    val activeBreakdown = when (selectedTimeframe) {
+        ShareTimeframe.TODAY -> todayBreakdown
+        ShareTimeframe.WEEK  -> weekBreakdown
+        ShareTimeframe.MONTH -> monthBreakdown
+    }
+
+    // Apply strict 30-minute threshold rule (>= 1800 seconds)
+    val filteredCategories = remember(activeBreakdown) {
+        val min30m = activeBreakdown.filter { it.total >= 1800 }
+        if (min30m.isNotEmpty()) min30m else activeBreakdown.take(1)
+    }
+
+    val hours   = activeSeconds / 3600
+    val minutes = (activeSeconds % 3600) / 60
+    val dateStr = LocalDate.now()
+        .format(DateTimeFormatter.ofPattern("dd MMM yyyy")).uppercase()
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+
+        // ── Timeframe Selector Bar (Today | Week | Month) ─────────────────
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(bottom = 14.dp)
+                .clip(RoundedCornerShape(50.dp))
+                .background(ZenithSurfaceVar)
+                .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(50.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ShareTimeframe.entries.forEach { timeframe ->
+                val isSelected = timeframe == selectedTimeframe
+
+                val bgColor by animateColorAsState(
+                    targetValue   = if (isSelected) ZenithPlatinum else Color.Transparent,
+                    animationSpec = tween(200),
+                    label         = "tfBg"
+                )
+                val textColor by animateColorAsState(
+                    targetValue   = if (isSelected) ZenithBlack else ZenithMuted,
+                    animationSpec = tween(200),
+                    label         = "tfText"
+                )
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(bgColor)
+                        .clickable { selectedTimeframe = timeframe }
+                        .padding(vertical = 8.dp)
+                ) {
+                    Text(
+                        text       = timeframe.label,
+                        fontSize   = 12.sp,
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        color      = textColor
+                    )
+                }
+            }
+        }
+
+        // ── 4:5 Signature Share Card Preview Container ─────────────────────
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(4f / 5f)
+                .clip(RoundedCornerShape(20.dp))
+                .border(1.dp, ZenithBorderMid, RoundedCornerShape(20.dp))
                 .drawWithContent {
-                    // Record everything drawn by this composable into the layer
                     graphicsLayer.record {
                         this@drawWithContent.drawContent()
                     }
-                    // Draw the layer to screen so it's still visible
                     drawLayer(graphicsLayer)
-                },
-            dateStr       = dateStr,
-            todayHours    = todayHours,
-            todayMinutes  = todayMinutes,
-            totalHours    = totalHours,
-            currentStreak = currentStreak
-        )
+                }
+        ) {
+            ShareCard(
+                timeframe         = selectedTimeframe,
+                dateStr           = dateStr,
+                hours             = hours,
+                minutes           = minutes,
+                totalHours        = totalSeconds / 3600,
+                currentStreak     = currentStreak,
+                categories        = filteredCategories,
+                userName          = userName
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ── Export button ─────────────────────────────────────────────────
+        // ── Export & Share Button ─────────────────────────────────────────
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -97,22 +183,18 @@ fun ShareCardPreview(
                     indication        = null
                 ) {
                     scope.launch {
-                        // Capture layer → ImageBitmap → Android Bitmap
                         val bitmap = graphicsLayer
                             .toImageBitmap()
                             .asAndroidBitmap()
 
-                        // Save to Pictures/Zenith in gallery
                         val uri = saveBitmapToGallery(context, bitmap)
-
-                        // Open share sheet
                         uri?.let { shareImage(context, it) }
                     }
                 }
                 .padding(vertical = 14.dp)
         ) {
             Text(
-                text          = "Share Progress",
+                text          = "Share Progress Card 🚀",
                 fontSize      = 15.sp,
                 fontWeight    = FontWeight.Medium,
                 color         = ZenithBlack,
@@ -123,110 +205,217 @@ fun ShareCardPreview(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ShareCard — the actual visual card that gets exported
-// modifier is passed in so the capture layer can be applied externally
+// ShareCard — 4:5 Social Media Card Layout with High-Res Fixed Anime Wallpaper
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 private fun ShareCard(
-    modifier: Modifier = Modifier,
+    timeframe: ShareTimeframe,
     dateStr: String,
-    todayHours: Int,
-    todayMinutes: Int,
+    hours: Int,
+    minutes: Int,
     totalHours: Int,
-    currentStreak: Int
+    currentStreak: Int,
+    categories: List<CategoryTotal>,
+    userName: String
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFF111113))
-            .border(1.dp, ZenithBorderMid, RoundedCornerShape(20.dp))
-            .padding(24.dp)
-    ) {
-        Column {
+    Box(modifier = Modifier.fillMaxSize()) {
 
-            // ── Header row ────────────────────────────────────────────────
+        // 1. High-Res Clean Anime Wallpaper Background (card_anime_bg.jpg)
+        Image(
+            painter            = painterResource(id = R.drawable.card_anime_bg),
+            contentDescription = "Card Background Wallpaper",
+            contentScale       = ContentScale.Crop,
+            modifier           = Modifier.fillMaxSize()
+        )
+
+        // 2. Dark Overlay for 100% Text & Number Readability
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF09090C).copy(alpha = 0.65f))
+        )
+
+        // 3. Card Content Layout
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(22.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+
+            // ── Top Header — Timeframe Badge & Prominent Zenith Logo ───────
+            Row(
+                modifier              = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment     = Alignment.Top
+            ) {
+                Column {
+                    Text(
+                        text          = timeframe.badgeTitle,
+                        fontSize      = 10.sp,
+                        fontWeight    = FontWeight.Bold,
+                        color         = ZenithAmber,
+                        letterSpacing = 2.sp
+                    )
+                    Text(
+                        text     = dateStr,
+                        fontSize = 11.sp,
+                        color    = ZenithSilver,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+
+                // Large & Prominent White Zenith Outline Logo
+                Image(
+                    painter            = painterResource(id = R.drawable.ic_zenith_logo_white),
+                    contentDescription = "Zenith Logo",
+                    modifier           = Modifier
+                        .height(44.dp)
+                        .widthIn(max = 120.dp),
+                    contentScale       = ContentScale.Fit
+                )
+            }
+
+            // ── Big Focus Time Display ────────────────────────────────────
+            Column(modifier = Modifier.padding(vertical = 2.dp)) {
+                Text(
+                    text          = "${hours}h ${minutes}m",
+                    fontSize      = 44.sp,
+                    fontWeight    = FontWeight.ExtraLight,
+                    color         = ZenithPlatinum,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text          = "FOCUS TIME • ${timeframe.label.uppercase()}",
+                    fontSize      = 10.sp,
+                    fontWeight    = FontWeight.Medium,
+                    color         = ZenithMuted,
+                    letterSpacing = 1.2.sp
+                )
+            }
+
+            // ── Streak & All-Time Badges ──────────────────────────────────
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment     = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(ZenithSurfaceVar.copy(alpha = 0.85f))
+                        .border(1.dp, ZenithAmber.copy(alpha = 0.6f), RoundedCornerShape(50.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text       = "🔥 $currentStreak Day Streak",
+                        fontSize   = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color      = ZenithAmber
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(ZenithSurfaceVar.copy(alpha = 0.85f))
+                        .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(50.dp))
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text       = "${totalHours}h All-Time",
+                        fontSize   = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color      = ZenithSilver
+                    )
+                }
+            }
+
+            // ── Subject Category Breakdown (Strict 30m+ Filtered) ─────────
+            if (categories.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF141418).copy(alpha = 0.8f))
+                        .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text          = "KEY SUBJECTS STUDIED",
+                        fontSize      = 9.sp,
+                        fontWeight    = FontWeight.Medium,
+                        color         = ZenithMuted,
+                        letterSpacing = 1.sp
+                    )
+
+                    val maxCatSec = categories.firstOrNull()?.total ?: 1
+
+                    categories.take(3).forEach { cat ->
+                        val h = cat.total / 3600
+                        val m = (cat.total % 3600) / 60
+                        val durStr = if (h > 0) "${h}h ${m}m" else "${m}m"
+                        val fraction = (cat.total.toFloat() / maxCatSec).coerceIn(0.05f, 1f)
+
+                        Column {
+                            Row(
+                                modifier              = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text       = cat.category,
+                                    fontSize   = 12.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    color      = ZenithPlatinum
+                                )
+                                Text(
+                                    text     = durStr,
+                                    fontSize = 11.sp,
+                                    color    = ZenithSilver
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.dp)
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(ZenithBorderSubtle)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(fraction)
+                                        .height(2.dp)
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(ZenithPlatinum)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Footer Signature Line ─────────────────────────────────────
             Row(
                 modifier              = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment     = Alignment.CenterVertically
             ) {
                 Text(
-                    text          = "ZENITH",
-                    fontSize      = 11.sp,
-                    fontWeight    = FontWeight.Medium,
-                    color         = ZenithPlatinum,
-                    letterSpacing = 4.sp
+                    text     = userName,
+                    fontSize = 11.sp,
+                    color    = ZenithSilver
                 )
                 Text(
-                    text     = dateStr,
-                    fontSize = 11.sp,
-                    color    = ZenithMuted
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // ── Big time display ──────────────────────────────────────────
-            Text(
-                text          = "${todayHours}h ${todayMinutes}m",
-                fontSize      = 48.sp,
-                fontWeight    = FontWeight.Thin,
-                color         = ZenithPlatinum,
-                letterSpacing = 2.sp
-            )
-            Text(
-                text     = "studied today",
-                fontSize = 13.sp,
-                color    = ZenithMuted
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // ── Divider ───────────────────────────────────────────────────
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(ZenithBorderSubtle)
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // ── Bottom stats ──────────────────────────────────────────────
-            Row(
-                modifier              = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                CardStat(value = "${totalHours}h", label = "All time")
-                CardStat(
-                    value = "$currentStreak days",
-                    label = "Streak",
-                    color = ZenithAmber
+                    text          = "TRACKED WITH ZENITH",
+                    fontSize      = 9.sp,
+                    fontWeight    = FontWeight.Light,
+                    color         = ZenithMuted,
+                    letterSpacing = 1.2.sp
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CardStat(
-    value: String,
-    label: String,
-    color: Color = ZenithPlatinum
-) {
-    Column {
-        Text(
-            text       = value,
-            fontSize   = 20.sp,
-            fontWeight = FontWeight.Light,
-            color      = color
-        )
-        Text(
-            text     = label,
-            fontSize = 11.sp,
-            color    = ZenithMuted
-        )
     }
 }
 
@@ -235,7 +424,7 @@ private fun CardStat(
 // ─────────────────────────────────────────────────────────────────────────────
 
 private fun saveBitmapToGallery(context: Context, bitmap: Bitmap): Uri? {
-    val filename = "zenith_${System.currentTimeMillis()}.png"
+    val filename = "zenith_card_${System.currentTimeMillis()}.png"
 
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         val values = ContentValues().apply {
@@ -264,8 +453,8 @@ private fun shareImage(context: Context, uri: Uri) {
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TEXT, "My study progress tracked with Zenith 📚")
+        putExtra(Intent.EXTRA_TEXT, "My focus wrap-up tracked with Zenith 📚✨ #Zenith #StudyGram #BuildInPublic")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "Share Progress"))
+    context.startActivity(Intent.createChooser(intent, "Share Progress Card"))
 }

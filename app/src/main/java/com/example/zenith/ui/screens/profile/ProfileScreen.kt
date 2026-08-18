@@ -37,12 +37,20 @@ fun ProfileScreen(
     val authState by authViewModel.authState.collectAsStateWithLifecycle()
     val user = (authState as? AuthState.LoggedIn)?.user
 
-    val totalSeconds      by viewModel.totalSeconds.collectAsStateWithLifecycle()
-    val currentStreak     by viewModel.currentStreak.collectAsStateWithLifecycle()
-    val longestStreak     by viewModel.longestStreak.collectAsStateWithLifecycle()
-    val topCategories     by viewModel.topCategories.collectAsStateWithLifecycle()
-    val todaySeconds      by viewModel.todaySeconds.collectAsStateWithLifecycle()
-    val totalSessions     by viewModel.totalSessions.collectAsStateWithLifecycle()
+    val totalSeconds            by viewModel.totalSeconds.collectAsStateWithLifecycle()
+    val todaySeconds            by viewModel.todaySeconds.collectAsStateWithLifecycle()
+    val weekSeconds             by viewModel.weekSeconds.collectAsStateWithLifecycle()
+    val monthSeconds            by viewModel.monthSeconds.collectAsStateWithLifecycle()
+
+    val currentStreak           by viewModel.currentStreak.collectAsStateWithLifecycle()
+    val longestStreak           by viewModel.longestStreak.collectAsStateWithLifecycle()
+    val topCategories           by viewModel.topCategories.collectAsStateWithLifecycle()
+
+    val todayCategoryBreakdown  by viewModel.todayCategoryBreakdown.collectAsStateWithLifecycle()
+    val weekCategoryBreakdown   by viewModel.weekCategoryBreakdown.collectAsStateWithLifecycle()
+    val monthCategoryBreakdown  by viewModel.monthCategoryBreakdown.collectAsStateWithLifecycle()
+
+    val totalSessions           by viewModel.totalSessions.collectAsStateWithLifecycle()
 
     val scholarRank = getScholarRank(totalSeconds)
 
@@ -180,9 +188,15 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         ShareCardPreview(
-            totalSeconds  = totalSeconds,
-            todaySeconds  = todaySeconds,
-            currentStreak = currentStreak
+            totalSeconds           = totalSeconds,
+            todaySeconds           = todaySeconds,
+            weekSeconds            = weekSeconds,
+            monthSeconds           = monthSeconds,
+            currentStreak          = currentStreak,
+            todayBreakdown         = todayCategoryBreakdown,
+            weekBreakdown          = weekCategoryBreakdown,
+            monthBreakdown         = monthCategoryBreakdown,
+            userName               = user?.displayName ?: "Zenith Student"
         )
 
         Spacer(modifier = Modifier.height(28.dp))
