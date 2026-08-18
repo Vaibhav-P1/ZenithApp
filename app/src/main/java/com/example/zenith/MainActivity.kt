@@ -6,18 +6,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.example.zenith.ui.components.TimerState
 import com.example.zenith.ui.components.ZenithBottomNav
 import com.example.zenith.ui.navigation.ZenithNavGraph
 import com.example.zenith.ui.screens.auth.LoginScreen
@@ -33,10 +30,9 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
-    // viewModels() — Activity-scoped ViewModel, survives recomposition
     private val authViewModel: AuthViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
@@ -49,13 +45,6 @@ class MainActivity : ComponentActivity() {
                 val currentRoute = currentBackStack?.destination?.route
 
                 var isFocusModeActive by remember { mutableStateOf(false) }
-                var focusTimerSeconds by remember { mutableStateOf(0) }
-                var focusTimerState by remember { mutableStateOf(TimerState.IDLE) }
-
-                // For live update on focus screen
-//                val homeViewModel: HomeViewModel = hiltViewModel()
-//                val liveFocusSeconds by homeViewModel.totalSeconds.collectAsStateWithLifecycle()
-//                val liveFocusTimerState by homeViewModel.timerState.collectAsStateWithLifecycle()
 
                 Box(
                     modifier = Modifier
@@ -82,8 +71,6 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                             is AuthState.LoggedIn -> {
-                                // Get HomeViewModel at activity scope so it's the SAME instance
-                                // as the one HomeScreen uses — shares the same timer state
                                 val homeViewModel: HomeViewModel = hiltViewModel()
                                 val liveTotalSeconds by homeViewModel.totalSeconds
                                     .collectAsStateWithLifecycle()
@@ -95,8 +82,6 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.fillMaxSize(),
                                         containerColor = ZenithBlack,
                                         bottomBar = {
-                                            // NavigationBarHeight padding so glass nav
-                                            // sits above system nav bar
                                             ZenithBottomNav(
                                                 currentRoute = currentRoute,
                                                 onNavigate = { route ->
@@ -122,8 +107,8 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if (isFocusModeActive) {
                                     FocusScreen(
-                                        totalSeconds = liveTotalSeconds,       // ← live, updates every second
-                                        timerState   = liveTimerState,    // ← live state
+                                        totalSeconds = liveTotalSeconds,
+                                        timerState   = liveTimerState,
                                         onExit       = { isFocusModeActive = false }
                                     )
                                 }
@@ -134,4 +119,4 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    }
+}
