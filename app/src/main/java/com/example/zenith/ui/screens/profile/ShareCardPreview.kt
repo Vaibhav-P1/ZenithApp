@@ -271,8 +271,8 @@ private fun ShareCard(
                     painter            = painterResource(id = R.drawable.ic_zenith_logo_white),
                     contentDescription = "Zenith Logo",
                     modifier           = Modifier
-                        .height(44.dp)
-                        .widthIn(max = 120.dp),
+                        .width(115.dp)
+                        .height(24.dp),
                     contentScale       = ContentScale.Fit
                 )
             }
