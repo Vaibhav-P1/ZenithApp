@@ -36,7 +36,11 @@
         <service
             android:name=".service.StudyTimerService"
             android:foregroundServiceType="specialUse"
-            android:exported="false" />
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Study timer background session tracking" />
+        </service>
 
     </application>
 
