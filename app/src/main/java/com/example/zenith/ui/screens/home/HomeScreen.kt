@@ -3,8 +3,8 @@ package com.example.zenith.ui.screens.home
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,10 +13,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -24,12 +25,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.zenith.R
 import com.example.zenith.data.local.entity.Category
 import com.example.zenith.ui.components.AddCategorySheet
 import com.example.zenith.ui.components.TimerAura
@@ -39,18 +44,8 @@ import com.example.zenith.ui.theme.*
 import com.example.zenith.viewmodel.HomeViewModel
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HomeScreen — now powered by HomeViewModel
-//
-// Key change from Phase 1:
-//   Before: state lived in HomeScreen with remember { }
-//   Now:    state lives in HomeViewModel, screen just observes it
-//
-// collectAsStateWithLifecycle — collects a Flow/StateFlow as Compose State,
-// but automatically pauses collection when the app is backgrounded.
-// This saves battery vs plain collectAsState().
+// HomeScreen — Modern, premium focus interface with Vector Icons & zero informal emojis
 // ─────────────────────────────────────────────────────────────────────────────
-
-
 
 @Composable
 fun HomeScreen(
@@ -63,7 +58,6 @@ fun HomeScreen(
             ActivityResultContracts.RequestPermission()
         ) { /* Optional: handle granted/denied */ }
 
-    // ── Wrapped start action — requests permission then starts ────────────
     val handleStart = {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             notificationPermissionLauncher.launch(
@@ -80,152 +74,173 @@ fun HomeScreen(
     val weekSeconds      by viewModel.weekSeconds.collectAsStateWithLifecycle()
     val currentStreak    by viewModel.currentStreak.collectAsStateWithLifecycle()
 
-    // ── Category sheet state ──────────────────────────────────────────────
-    var showAddSheet      by remember { mutableStateOf(false) }
-    var categoryToDelete  by remember { mutableStateOf<Category?>(null) }
+    var showAddSheet     by remember { mutableStateOf(false) }
+    var categoryToDelete by remember { mutableStateOf<Category?>(null) }
 
     val categories by viewModel.categories.collectAsStateWithLifecycle()
 
-
-    // Normal home UI always in the tree
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(ZenithBlack)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp)
-            .padding(bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
-//        Spacer(modifier = Modifier.height(56.dp))
-
         val statusBarHeight = WindowInsets.statusBars
             .asPaddingValues()
             .calculateTopPadding()
 
-        Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
-
-        ZenithTopLabel(
-            timerState       = timerState,
-            selectedCategory = selectedCategory
-        )
-
-        Spacer(modifier = Modifier.height(48.dp))
-
-        TimerSection(
-            totalSeconds = totalSeconds,
-            timerState   = timerState
-        )
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        TimerControls(
-            timerState = timerState,
-            onStart    = handleStart,
-            onPause    = viewModel::onPause,
-            onResume   = viewModel::onResume,
-            onStop     = viewModel::onStop
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        AnimatedVisibility(
-            visible = timerState == TimerState.RUNNING,
-            enter   = fadeIn() + slideInVertically(),
-            exit    = fadeOut() + slideOutVertically()
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            FocusButton(onClick = {onEnterFocusMode(totalSeconds, timerState)})
-        }
+            Spacer(modifier = Modifier.height(statusBarHeight + 12.dp))
 
-        Spacer(modifier = Modifier.height(40.dp))
+            // ── Top Header Bar — Official Zenith Logo Top-Left & Active Category Top-Right ──
+            Row(
+                modifier              = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment     = Alignment.CenterVertically
+            ) {
+                // Top-Left: Solid White Zenith Logo
+                Image(
+                    painter            = painterResource(id = R.drawable.ic_zenith_logo_white),
+                    contentDescription = "Zenith",
+                    modifier           = Modifier
+                        .width(105.dp)
+                        .height(22.dp),
+                    contentScale       = ContentScale.Fit
+                )
 
-        CategorySelector(
-            categories       = categories,
-            selectedCategory = selectedCategory,
-            timerRunning     = timerState != TimerState.IDLE,
-            onCategorySelect = viewModel::onCategorySelect,
-            onAddClick       = { showAddSheet = true },
-            onDeleteRequest  = { categoryToDelete = it }
-        )
+                // Top-Right: Active Category Badge Pill
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50.dp))
+                        .background(ZenithSurfaceVar)
+                        .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(50.dp))
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector        = Icons.Rounded.MenuBook,
+                            contentDescription = null,
+                            tint               = ZenithAmber,
+                            modifier           = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text       = selectedCategory,
+                            fontSize   = 12.sp,
+                            color      = ZenithSilver,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
 
-        Spacer(modifier = Modifier.height(40.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-        QuickStats(
-            todaySeconds  = todaySeconds,
-            weekSeconds   = weekSeconds,
-            currentStreak = currentStreak
-        )
-
-        // ── Add category bottom sheet ─────────────────────────────────────────
-        if (showAddSheet) {
-            AddCategorySheet(
-                onDismiss = { showAddSheet = false },
-                onAdd     = { name -> viewModel.addCategory(name) }
-            )
-        }
-
-        // ── Delete confirmation dialog ────────────────────────────────────────
-        categoryToDelete?.let { category ->
-            DeleteCategoryDialog(
-                categoryName = category.name,
-                isDefault    = category.isDefault,
-                onConfirm    = {
-                    viewModel.deleteCategory(category)
-                    categoryToDelete = null
+            // ── Session Status Subtitle ─────────────────────────────────────
+            Text(
+                text = when (timerState) {
+                    TimerState.IDLE    -> "READY TO FOCUS"
+                    TimerState.RUNNING -> "SESSION ACTIVE"
+                    TimerState.PAUSED  -> "SESSION PAUSED"
                 },
-                onDismiss = { categoryToDelete = null }
+                fontSize      = 11.sp,
+                fontWeight    = FontWeight.Medium,
+                color         = ZenithAmber,
+                letterSpacing = 2.sp
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // ── Timer & Living Aura Particle Stage (Unclipped 00:00:00) ──────
+            TimerSection(
+                totalSeconds = totalSeconds,
+                timerState   = timerState
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // ── Primary Action Controls with Vector Icons ─────────────────────
+            TimerControls(
+                timerState = timerState,
+                onStart    = handleStart,
+                onPause    = viewModel::onPause,
+                onResume   = viewModel::onResume,
+                onStop     = viewModel::onStop
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // ── Focus Mode Quick Action Button with Vector Icon ──────────────
+            AnimatedVisibility(
+                visible = timerState == TimerState.RUNNING,
+                enter   = fadeIn() + slideInVertically(),
+                exit    = fadeOut() + slideOutVertically()
+            ) {
+                FocusButton(onClick = { onEnterFocusMode(totalSeconds, timerState) })
+            }
+        }
+
+        // ── Bottom Controls & Stats Group ────────────────────────────────────
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CategorySelector(
+                categories       = categories,
+                selectedCategory = selectedCategory,
+                timerRunning     = timerState != TimerState.IDLE,
+                onCategorySelect = viewModel::onCategorySelect,
+                onAddClick       = { showAddSheet = true },
+                onDeleteRequest  = { categoryToDelete = it }
+            )
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            QuickStats(
+                todaySeconds  = todaySeconds,
+                weekSeconds   = weekSeconds,
+                currentStreak = currentStreak
             )
         }
     }
 
+    // ── Add category bottom sheet ─────────────────────────────────────────────
+    if (showAddSheet) {
+        AddCategorySheet(
+            onDismiss = { showAddSheet = false },
+            onAdd     = { name -> viewModel.addCategory(name) }
+        )
+    }
 
+    // ── Delete confirmation dialog ────────────────────────────────────────────
+    categoryToDelete?.let { category ->
+        DeleteCategoryDialog(
+            categoryName = category.name,
+            isDefault    = category.isDefault,
+            onConfirm    = {
+                viewModel.deleteCategory(category)
+                categoryToDelete = null
+            },
+            onDismiss = { categoryToDelete = null }
+        )
+    }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// PRIVATE COMPOSABLES
+// ─────────────────────────────────────────────────────────────────────────────
 
-
-// ── Helper: format seconds → "2h 14m" ────────────────────────────────────────
 private fun formatSeconds(seconds: Int): String {
     val h = seconds / 3600
     val m = (seconds % 3600) / 60
-    return "${h}h ${m}m"
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// PRIVATE COMPOSABLES — same as before, QuickStats now takes real values
-// ─────────────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun ZenithTopLabel(
-    timerState: TimerState,
-    selectedCategory: String
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = when (timerState) {
-                TimerState.IDLE    -> "Ready to focus"
-                TimerState.RUNNING -> "Currently studying"
-                TimerState.PAUSED  -> "Session paused"
-            },
-            fontSize      = 13.sp,
-            fontWeight    = FontWeight.Normal,
-            color         = ZenithMuted,
-            letterSpacing = 1.2.sp
-        )
-
-        AnimatedVisibility(
-            visible = timerState != TimerState.IDLE,
-            enter   = fadeIn() + slideInVertically(),
-            exit    = fadeOut() + slideOutVertically()
-        ) {
-            Text(
-                text       = selectedCategory,
-                fontSize   = 16.sp,
-                fontWeight = FontWeight.Light,
-                color      = ZenithPlatinum,
-                modifier   = Modifier.padding(top = 4.dp)
-            )
-        }
-    }
+    return if (h > 0) "${h}h ${m}m" else "${m}m"
 }
 
 @Composable
@@ -235,15 +250,21 @@ private fun TimerSection(
 ) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier         = Modifier.size(320.dp)
+        modifier         = Modifier
+            .fillMaxWidth()
+            .height(160.dp)
     ) {
+        // Living Aura Particles (Orbiting stars & shimmering dots)
         TimerAura(
-            modifier   = Modifier.size(320.dp),
+            modifier   = Modifier.fillMaxSize(),
             timerState = timerState,
-            size       = 320.dp
+            size       = 160.dp
         )
+
+        // Tabular Figure Timer Display — fontSize = 52 to ensure 00:00:00 NEVER clips
         TimerDisplay(
             totalSeconds = totalSeconds,
+            fontSize     = 52,
             color        = ZenithPlatinum
         )
     }
@@ -258,62 +279,140 @@ private fun TimerControls(
     onStop:     () -> Unit
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment     = Alignment.CenterVertically
     ) {
         when (timerState) {
             TimerState.IDLE -> {
-                ZenithPrimaryButton(label = "Start", onClick = onStart)
+                ZenithPrimaryIconButton(
+                    label   = "Start Session",
+                    icon    = Icons.Rounded.PlayArrow,
+                    onClick = onStart
+                )
             }
             TimerState.RUNNING -> {
-                ZenithSecondaryButton(label = "Stop",  onClick = onStop)
-                ZenithPrimaryButton(label  = "Pause", onClick = onPause)
+                ZenithSecondaryIconButton(
+                    label   = "Stop",
+                    icon    = Icons.Rounded.Stop,
+                    onClick = onStop
+                )
+                ZenithPrimaryIconButton(
+                    label   = "Pause",
+                    icon    = Icons.Rounded.Pause,
+                    onClick = onPause
+                )
             }
             TimerState.PAUSED -> {
-                ZenithSecondaryButton(label = "Stop",   onClick = onStop)
-                ZenithPrimaryButton(label  = "Resume", onClick = onResume)
+                ZenithSecondaryIconButton(
+                    label   = "Stop",
+                    icon    = Icons.Rounded.Stop,
+                    onClick = onStop
+                )
+                ZenithPrimaryIconButton(
+                    label   = "Resume",
+                    icon    = Icons.Rounded.PlayArrow,
+                    onClick = onResume
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ZenithPrimaryButton(label: String, onClick: () -> Unit) {
+private fun ZenithPrimaryIconButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .clip(RoundedCornerShape(50.dp))
             .background(ZenithPlatinum)
             .clickable { onClick() }
-            .padding(horizontal = 36.dp, vertical = 14.dp)
+            .padding(horizontal = 28.dp, vertical = 13.dp)
     ) {
-        Text(
-            text          = label,
-            fontSize      = 15.sp,
-            fontWeight    = FontWeight.Medium,
-            color         = ZenithBlack,
-            letterSpacing = 0.5.sp
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector        = icon,
+                contentDescription = null,
+                tint               = ZenithBlack,
+                modifier           = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text          = label,
+                fontSize      = 15.sp,
+                fontWeight    = FontWeight.Medium,
+                color         = ZenithBlack,
+                letterSpacing = 0.4.sp
+            )
+        }
     }
 }
 
 @Composable
-private fun ZenithSecondaryButton(label: String, onClick: () -> Unit) {
+private fun ZenithSecondaryIconButton(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit
+) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .clip(RoundedCornerShape(50.dp))
             .border(1.dp, ZenithBorderMid, RoundedCornerShape(50.dp))
             .clickable { onClick() }
-            .padding(horizontal = 28.dp, vertical = 14.dp)
+            .padding(horizontal = 22.dp, vertical = 13.dp)
     ) {
-        Text(
-            text          = label,
-            fontSize      = 15.sp,
-            fontWeight    = FontWeight.Normal,
-            color         = ZenithSilver,
-            letterSpacing = 0.5.sp
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector        = icon,
+                contentDescription = null,
+                tint               = ZenithSilver,
+                modifier           = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text          = label,
+                fontSize      = 15.sp,
+                fontWeight    = FontWeight.Normal,
+                color         = ZenithSilver,
+                letterSpacing = 0.4.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusButton(onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50.dp))
+            .border(1.dp, ZenithBorderMid, RoundedCornerShape(50.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onClick() }
+            .padding(horizontal = 22.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector        = Icons.Rounded.FitScreen,
+                contentDescription = null,
+                tint               = ZenithSilver,
+                modifier           = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text          = "Fullscreen Focus",
+                fontSize      = 12.sp,
+                fontWeight    = FontWeight.Light,
+                color         = ZenithSilver,
+                letterSpacing = 1.2.sp
+            )
+        }
     }
 }
 
@@ -328,11 +427,12 @@ private fun CategorySelector(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text          = "Category",
-            fontSize      = 11.sp,
+            text          = "SELECT SUBJECT",
+            fontSize      = 10.sp,
+            fontWeight    = FontWeight.Medium,
             color         = ZenithMuted,
-            letterSpacing = 1.0.sp,
-            modifier      = Modifier.padding(bottom = 12.dp)
+            letterSpacing = 1.2.sp,
+            modifier      = Modifier.padding(bottom = 8.dp)
         )
 
         LazyRow(
@@ -352,7 +452,6 @@ private fun CategorySelector(
                 )
             }
 
-            // ── Add button — always last ──────────────────────────────────
             item {
                 AddCategoryChip(onClick = onAddClick)
             }
@@ -382,21 +481,29 @@ private fun CategoryChip(
                 shape = RoundedCornerShape(50.dp)
             )
             .combinedClickable(
-                onClick    = {
-                    // Can't switch category while timer is running
-                    if (!timerRunning) onClick()
-                },
+                onClick     = { if (!timerRunning) onClick() },
                 onLongClick = onLongPress
             )
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        Text(
-            text       = label.take(14) + if (label.length > 14) "…" else "",
-            fontSize   = 13.sp,
-            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-            color      = if (isSelected) ZenithPlatinum else ZenithSilver,
-            maxLines   = 1
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(ZenithAmber)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+            }
+            Text(
+                text       = label.take(14) + if (label.length > 14) "…" else "",
+                fontSize   = 13.sp,
+                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                color      = if (isSelected) ZenithPlatinum else ZenithSilver,
+                maxLines   = 1
+            )
+        }
     }
 }
 
@@ -413,14 +520,23 @@ private fun AddCategoryChip(onClick: () -> Unit) {
                 shape = RoundedCornerShape(50.dp)
             )
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Text(
-            text       = "+ Add",
-            fontSize   = 13.sp,
-            fontWeight = FontWeight.Normal,
-            color      = ZenithSilver
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector        = Icons.Rounded.Add,
+                contentDescription = null,
+                tint               = ZenithSilver,
+                modifier           = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text       = "Add",
+                fontSize   = 13.sp,
+                fontWeight = FontWeight.Normal,
+                color      = ZenithSilver
+            )
+        }
     }
 }
 
@@ -481,7 +597,7 @@ private fun QuickStats(
 ) {
     Row(
         modifier              = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         StatCard(
             label    = "Today",
@@ -496,6 +612,7 @@ private fun QuickStats(
         StatCard(
             label      = "Streak",
             value      = "$currentStreak Days",
+            icon       = Icons.Rounded.LocalFireDepartment,
             modifier   = Modifier.weight(1f),
             valueColor = ZenithAmber
         )
@@ -507,6 +624,7 @@ private fun StatCard(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     valueColor: Color = ZenithPlatinum
 ) {
     Box(
@@ -514,54 +632,39 @@ private fun StatCard(
             .clip(RoundedCornerShape(16.dp))
             .background(ZenithSurfaceVar)
             .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(16.dp))
-            .padding(vertical = 16.dp, horizontal = 12.dp)
+            .padding(vertical = 14.dp, horizontal = 10.dp)
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text      = value,
-                fontSize  = 16.sp,
-                fontWeight = FontWeight.Light,
-                color     = valueColor,
-                textAlign = TextAlign.Center,
-                modifier  = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                verticalAlignment     = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector        = icon,
+                        contentDescription = null,
+                        tint               = valueColor,
+                        modifier           = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Text(
+                    text       = value,
+                    fontSize   = 15.sp,
+                    fontWeight = FontWeight.Light,
+                    color      = valueColor,
+                    textAlign  = TextAlign.Center
+                )
+            }
+            Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text          = label,
-                fontSize      = 11.sp,
+                fontSize      = 10.sp,
                 color         = ZenithMuted,
                 letterSpacing = 0.8.sp,
                 textAlign     = TextAlign.Center,
                 modifier      = Modifier.fillMaxWidth()
             )
         }
-    }
-}
-
-// Focus button — minimal, text-only, appears when timer is running
-@Composable
-private fun FocusButton(onClick: () -> Unit) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .border(
-                width = 1.dp,
-                color = ZenithBorderMid,
-                shape = RoundedCornerShape(50.dp)
-            )
-            .clip(RoundedCornerShape(50.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClick() }
-            .padding(horizontal = 24.dp, vertical = 10.dp)
-    ) {
-        Text(
-            text          = "⊙  Focus Mode",
-            fontSize      = 13.sp,
-            fontWeight    = FontWeight.Light,
-            color         = ZenithSilver,    // ← brighter than ZenithMuted
-            letterSpacing = 1.5.sp
-        )
     }
 }

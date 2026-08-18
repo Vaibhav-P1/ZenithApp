@@ -17,6 +17,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -193,13 +196,22 @@ fun ShareCardPreview(
                 }
                 .padding(vertical = 14.dp)
         ) {
-            Text(
-                text          = "Share Progress Card 🚀",
-                fontSize      = 15.sp,
-                fontWeight    = FontWeight.Medium,
-                color         = ZenithBlack,
-                letterSpacing = 0.5.sp
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector        = Icons.Rounded.Share,
+                    contentDescription = null,
+                    tint               = ZenithBlack,
+                    modifier           = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text          = "Share Progress Card",
+                    fontSize      = 15.sp,
+                    fontWeight    = FontWeight.Medium,
+                    color         = ZenithBlack,
+                    letterSpacing = 0.5.sp
+                )
+            }
         }
     }
 }
@@ -307,12 +319,21 @@ private fun ShareCard(
                         .border(1.dp, ZenithAmber.copy(alpha = 0.6f), RoundedCornerShape(50.dp))
                         .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
-                    Text(
-                        text       = "🔥 $currentStreak Day Streak",
-                        fontSize   = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color      = ZenithAmber
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector        = Icons.Rounded.LocalFireDepartment,
+                            contentDescription = null,
+                            tint               = ZenithAmber,
+                            modifier           = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text       = "$currentStreak Day Streak",
+                            fontSize   = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color      = ZenithAmber
+                        )
+                    }
                 }
 
                 Box(
@@ -453,7 +474,7 @@ private fun shareImage(context: Context, uri: Uri) {
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TEXT, "My focus wrap-up tracked with Zenith 📚✨ #Zenith #StudyGram #BuildInPublic")
+        putExtra(Intent.EXTRA_TEXT, "My focus wrap-up tracked with Zenith #Zenith #StudyGram #BuildInPublic")
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(intent, "Share Progress Card"))

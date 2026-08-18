@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -135,11 +139,13 @@ fun ProfileScreen(
             ProfileStatCard(
                 label    = "Total Focus Time",
                 value    = formatHoursAndMinutes(totalSeconds),
+                icon     = androidx.compose.material.icons.Icons.Rounded.Schedule,
                 modifier = Modifier.weight(1f)
             )
             ProfileStatCard(
                 label    = "Current Streak",
-                value    = "$currentStreak Days 🔥",
+                value    = "$currentStreak Days",
+                icon     = androidx.compose.material.icons.Icons.Rounded.LocalFireDepartment,
                 modifier = Modifier.weight(1f),
                 color    = ZenithAmber
             )
@@ -153,12 +159,15 @@ fun ProfileScreen(
         ) {
             ProfileStatCard(
                 label    = "Best Streak",
-                value    = "$longestStreak Days 🏆",
-                modifier = Modifier.weight(1f)
+                value    = "$longestStreak Days",
+                icon     = androidx.compose.material.icons.Icons.Rounded.EmojiEvents,
+                modifier = Modifier.weight(1f),
+                color    = ZenithAmber
             )
             ProfileStatCard(
                 label    = "Sessions",
-                value    = "$totalSessions ⏱",
+                value    = "$totalSessions",
+                icon     = androidx.compose.material.icons.Icons.Rounded.Timer,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -230,10 +239,10 @@ fun ProfileScreen(
 private fun getScholarRank(totalSeconds: Int): String {
     val hours = totalSeconds / 3600
     return when {
-        hours < 10  -> "🌱 Novice Scholar"
-        hours < 50  -> "⚡ Focused Scholar"
-        hours < 100 -> "🔥 Deep Work Master"
-        else        -> "👑 Zenith Legend"
+        hours < 10  -> "Novice Scholar"
+        hours < 50  -> "Focused Scholar"
+        hours < 100 -> "Deep Work Master"
+        else        -> "Zenith Legend"
     }
 }
 
@@ -263,6 +272,7 @@ private fun ProfileStatCard(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     color: Color = ZenithPlatinum
 ) {
     Box(
@@ -279,13 +289,24 @@ private fun ProfileStatCard(
                 color         = ZenithMuted,
                 letterSpacing = 0.6.sp
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text       = value,
-                fontSize   = 18.sp,
-                fontWeight = FontWeight.Light,
-                color      = color
-            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) {
+                    Icon(
+                        imageVector        = icon,
+                        contentDescription = null,
+                        tint               = color,
+                        modifier           = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text       = value,
+                    fontSize   = 18.sp,
+                    fontWeight = FontWeight.Light,
+                    color      = color
+                )
+            }
         }
     }
 }

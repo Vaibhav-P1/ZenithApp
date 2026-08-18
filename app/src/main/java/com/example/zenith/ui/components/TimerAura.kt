@@ -143,12 +143,8 @@ fun TimerAura(
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val baseRadius = this.size.minDimension / 2f   // half of canvas size
 
-        // ── Draw Layer 1: Breathing ring ─────────────────────────────────
-        drawBreathingRing(
-            center      = center,
-            radius      = baseRadius * breathScale,
-            alpha       = breathAlpha
-        )
+        // ── Draw Layer 1: Breathing ring (Disabled to remove big outer circle) ───
+        // drawBreathingRing(center, baseRadius * breathScale, breathAlpha)
 
         // ── Draw Layer 2: Orbiting particles ─────────────────────────────
         orbitParticles.forEach { particle ->
