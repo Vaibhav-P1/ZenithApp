@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,7 +25,7 @@ import com.example.zenith.viewmodel.AuthViewModel
 import com.example.zenith.viewmodel.ProfileViewModel
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ProfileScreen — user stats overview + shareable card trigger
+// ProfileScreen — Modern productivity profile & user statistics dashboard
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -38,12 +36,15 @@ fun ProfileScreen(
 ) {
     val authState by authViewModel.authState.collectAsStateWithLifecycle()
     val user = (authState as? AuthState.LoggedIn)?.user
+
     val totalSeconds      by viewModel.totalSeconds.collectAsStateWithLifecycle()
     val currentStreak     by viewModel.currentStreak.collectAsStateWithLifecycle()
     val longestStreak     by viewModel.longestStreak.collectAsStateWithLifecycle()
     val topCategories     by viewModel.topCategories.collectAsStateWithLifecycle()
     val todaySeconds      by viewModel.todaySeconds.collectAsStateWithLifecycle()
     val totalSessions     by viewModel.totalSessions.collectAsStateWithLifecycle()
+
+    val scholarRank = getScholarRank(totalSeconds)
 
     Column(
         modifier = Modifier
@@ -53,28 +54,26 @@ fun ProfileScreen(
             .padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-//        Spacer(modifier = Modifier.height(56.dp))
-
         val statusBarHeight = WindowInsets.statusBars
             .asPaddingValues()
             .calculateTopPadding()
 
         Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
 
-        // ── User info from Google account ─────────────────────────────────
+        // ── User Avatar & Identity Card ─────────────────────────────────
         Box(
             modifier = Modifier
-                .size(72.dp)
+                .size(80.dp)
                 .clip(RoundedCornerShape(50.dp))
                 .background(ZenithSurfaceVar)
-                .border(1.dp, ZenithBorderMid, RoundedCornerShape(50.dp)),
+                .border(2.dp, ZenithBorderMid, RoundedCornerShape(50.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text      = user?.displayName?.firstOrNull()?.toString() ?: "Z",
-                fontSize  = 28.sp,
+                text       = user?.displayName?.firstOrNull()?.toString()?.uppercase() ?: "Z",
+                fontSize   = 32.sp,
                 fontWeight = FontWeight.Light,
-                color     = ZenithPlatinum
+                color      = ZenithPlatinum
             )
         }
 
@@ -82,65 +81,93 @@ fun ProfileScreen(
 
         Text(
             text       = user?.displayName ?: "Zenith Student",
-            fontSize   = 20.sp,
+            fontSize   = 22.sp,
             fontWeight = FontWeight.Light,
             color      = ZenithPlatinum
         )
 
-        Text(
-            text     = user?.email ?: "",
-            fontSize = 13.sp,
-            color    = ZenithMuted,
-            modifier = Modifier.padding(top = 2.dp)
-        )
+        if (!user?.email.isNullOrBlank()) {
+            Text(
+                text     = user?.email ?: "",
+                fontSize = 13.sp,
+                color    = ZenithMuted,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
 
-        Text(
-            text     = "$totalSessions sessions completed",
-            fontSize = 13.sp,
-            color    = ZenithMuted,
-            modifier = Modifier.padding(top = 4.dp)
-        )
+        Spacer(modifier = Modifier.height(10.dp))
 
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // ── All-time stats ────────────────────────────────────────────────
-        SectionLabel("All-time stats")
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        // ── Scholar Rank Pill Badge ─────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50.dp))
+                .background(ZenithSurfaceVar)
+                .border(1.dp, ZenithAmber.copy(alpha = 0.5f), RoundedCornerShape(50.dp))
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
-            ProfileStatCard(
-                label    = "Total hours",
-                value    = "${totalSeconds / 3600}h",
-                modifier = Modifier.weight(1f)
-            )
-            ProfileStatCard(
-                label    = "Best streak",
-                value    = "${longestStreak}d",
-                modifier = Modifier.weight(1f),
-                color    = ZenithAmber
-            )
-            ProfileStatCard(
-                label    = "Current",
-                value    = "${currentStreak}d 🔥",
-                modifier = Modifier.weight(1f),
-                color    = ZenithAmber
+            Text(
+                text          = scholarRank.uppercase(),
+                fontSize      = 11.sp,
+                fontWeight    = FontWeight.Medium,
+                color         = ZenithAmber,
+                letterSpacing = 1.sp
             )
         }
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        // ── Top categories ────────────────────────────────────────────────
+        // ── 2x2 Core Productivity Stats Grid ──────────────────────────────
+        SectionLabel("Core Focus Stats")
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ProfileStatCard(
+                label    = "Total Focus Time",
+                value    = formatHoursAndMinutes(totalSeconds),
+                modifier = Modifier.weight(1f)
+            )
+            ProfileStatCard(
+                label    = "Current Streak",
+                value    = "$currentStreak Days 🔥",
+                modifier = Modifier.weight(1f),
+                color    = ZenithAmber
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            ProfileStatCard(
+                label    = "Best Streak",
+                value    = "$longestStreak Days 🏆",
+                modifier = Modifier.weight(1f)
+            )
+            ProfileStatCard(
+                label    = "Sessions",
+                value    = "$totalSessions ⏱",
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
+        // ── Top Subjects Breakdown ───────────────────────────────────────
         if (topCategories.isNotEmpty()) {
-            SectionLabel("Top subjects")
+            SectionLabel("Top Subjects Studied")
             Spacer(modifier = Modifier.height(12.dp))
+
+            val maxCategorySeconds = topCategories.firstOrNull()?.total ?: 1
 
             topCategories.take(5).forEach { category ->
                 TopCategoryRow(
                     category     = category,
-                    maxSeconds   = topCategories.first().total
+                    maxSeconds   = maxCategorySeconds
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
@@ -148,8 +175,8 @@ fun ProfileScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        // ── Share card section ────────────────────────────────────────────
-        SectionLabel("Share your progress")
+        // ── Shareable Progress Card ──────────────────────────────────────
+        SectionLabel("Shareable Progress Card")
         Spacer(modifier = Modifier.height(12.dp))
 
         ShareCardPreview(
@@ -158,23 +185,23 @@ fun ProfileScreen(
             currentStreak = currentStreak
         )
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(28.dp))
 
-        // ── Sign out ──────────────────────────────────────────────────────
+        // ── Account & Sign Out Action ────────────────────────────────────
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(50.dp))
-                .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(50.dp))
+                .border(1.dp, ZenithRose.copy(alpha = 0.5f), RoundedCornerShape(50.dp))
                 .clickable { authViewModel.signOut() }
                 .padding(vertical = 14.dp)
         ) {
             Text(
-                text      = "Sign out",
-                fontSize  = 14.sp,
-                color     = ZenithRose,
-                fontWeight = FontWeight.Normal
+                text       = "Sign out of Zenith",
+                fontSize   = 14.sp,
+                color      = ZenithRose,
+                fontWeight = FontWeight.Medium
             )
         }
 
@@ -183,8 +210,28 @@ fun ProfileScreen(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// COMPONENTS
+// COMPONENTS & HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
+
+private fun getScholarRank(totalSeconds: Int): String {
+    val hours = totalSeconds / 3600
+    return when {
+        hours < 10  -> "🌱 Novice Scholar"
+        hours < 50  -> "⚡ Focused Scholar"
+        hours < 100 -> "🔥 Deep Work Master"
+        else        -> "👑 Zenith Legend"
+    }
+}
+
+private fun formatHoursAndMinutes(seconds: Int): String {
+    val h = seconds / 3600
+    val m = (seconds % 3600) / 60
+    return when {
+        h > 0 -> "${h}h ${m}m"
+        m > 0 -> "${m}m"
+        else  -> "0m"
+    }
+}
 
 @Composable
 private fun SectionLabel(text: String) {
@@ -202,28 +249,28 @@ private fun ProfileStatCard(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    color: androidx.compose.ui.graphics.Color = ZenithPlatinum
+    color: Color = ZenithPlatinum
 ) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
             .background(ZenithSurfaceVar)
             .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(16.dp))
-            .padding(16.dp),
-        contentAlignment = Alignment.Center
+            .padding(16.dp)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column {
             Text(
-                text       = value,
-                fontSize   = 22.sp,
-                fontWeight = FontWeight.Light,
-                color      = color
+                text          = label,
+                fontSize      = 11.sp,
+                color         = ZenithMuted,
+                letterSpacing = 0.6.sp
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text     = label,
-                fontSize = 10.sp,
-                color    = ZenithMuted
+                text       = value,
+                fontSize   = 18.sp,
+                fontWeight = FontWeight.Light,
+                color      = color
             )
         }
     }
@@ -237,6 +284,7 @@ private fun TopCategoryRow(
     val fraction = if (maxSeconds > 0) category.total.toFloat() / maxSeconds else 0f
     val hours    = category.total / 3600
     val minutes  = (category.total % 3600) / 60
+    val formattedTime = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
 
     Box(
         modifier = Modifier
@@ -259,7 +307,7 @@ private fun TopCategoryRow(
                     fontWeight = FontWeight.Normal
                 )
                 Text(
-                    text     = "${hours}h ${minutes}m",
+                    text     = formattedTime,
                     fontSize = 13.sp,
                     color    = ZenithSilver
                 )
@@ -268,15 +316,16 @@ private fun TopCategoryRow(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.dp)
-                    .clip(RoundedCornerShape(1.dp))
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
                     .background(ZenithBorderSubtle)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
-                        .height(2.dp)
-                        .background(ZenithPlatinum.copy(alpha = 0.6f))
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(ZenithPlatinum.copy(alpha = 0.7f))
                 )
             }
         }

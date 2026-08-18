@@ -21,14 +21,19 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.zenith.data.local.dao.CategoryTotal
+import com.example.zenith.data.local.entity.StudySession
 import com.example.zenith.ui.components.MonthlyHeatmap
 import com.example.zenith.ui.components.WeeklyBarChart
 import com.example.zenith.ui.theme.*
 import com.example.zenith.viewmodel.AnalyticsViewModel
 import com.example.zenith.viewmodel.DayData
+import com.example.zenith.viewmodel.DayDetail
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 // ─────────────────────────────────────────────────────────────────────────────
-// AnalyticsScreen — three tab views of study data
+// AnalyticsScreen — Three-tab visual productivity dashboard
 // ─────────────────────────────────────────────────────────────────────────────
 
 private enum class AnalyticsTab { DAILY, WEEKLY, MONTHLY }
@@ -37,12 +42,21 @@ private enum class AnalyticsTab { DAILY, WEEKLY, MONTHLY }
 fun AnalyticsScreen(
     viewModel: AnalyticsViewModel = hiltViewModel()
 ) {
-    val todaySeconds     by viewModel.todaySeconds.collectAsStateWithLifecycle()
-    val categoryBreakdown by viewModel.todayCategoryBreakdown.collectAsStateWithLifecycle()
-    val weeklyData       by viewModel.weeklyData.collectAsStateWithLifecycle()
-    val weekSeconds      by viewModel.weekSeconds.collectAsStateWithLifecycle()
-    val monthlyHeatmap   by viewModel.monthlyHeatmap.collectAsStateWithLifecycle()
-    val totalAllTime     by viewModel.totalAllTime.collectAsStateWithLifecycle()
+    val todaySeconds         by viewModel.todaySeconds.collectAsStateWithLifecycle()
+    val categoryBreakdown    by viewModel.todayCategoryBreakdown.collectAsStateWithLifecycle()
+    val todaySessions        by viewModel.todaySessions.collectAsStateWithLifecycle()
+    val todayAvgSession      by viewModel.todayAvgSessionSeconds.collectAsStateWithLifecycle()
+
+    val weeklyData           by viewModel.weeklyData.collectAsStateWithLifecycle()
+    val weekSeconds          by viewModel.weekSeconds.collectAsStateWithLifecycle()
+    val weeklyDailyAvg       by viewModel.weeklyDailyAverageSeconds.collectAsStateWithLifecycle()
+
+    val monthlyHeatmap       by viewModel.monthlyHeatmap.collectAsStateWithLifecycle()
+    val monthlyActiveDays    by viewModel.monthlyActiveDaysCount.collectAsStateWithLifecycle()
+    val monthlyTotalSeconds  by viewModel.monthlyTotalSeconds.collectAsStateWithLifecycle()
+    val totalAllTime         by viewModel.totalAllTime.collectAsStateWithLifecycle()
+
+    val dateDetailMap        by viewModel.dateDetailMap.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableStateOf(AnalyticsTab.DAILY) }
 
@@ -53,13 +67,12 @@ fun AnalyticsScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp)
     ) {
-//        Spacer(modifier = Modifier.height(56.dp))
-
         val statusBarHeight = WindowInsets.statusBars
             .asPaddingValues()
             .calculateTopPadding()
 
         Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
+
         // ── Header ────────────────────────────────────────────────────────
         Text(
             text          = "Analytics",
@@ -70,7 +83,7 @@ fun AnalyticsScreen(
         )
 
         Text(
-            text      = formatSeconds(totalAllTime) + " total",
+            text      = "${formatSeconds(totalAllTime)} total all-time",
             fontSize  = 13.sp,
             color     = ZenithMuted,
             modifier  = Modifier.padding(top = 4.dp)
@@ -90,14 +103,21 @@ fun AnalyticsScreen(
         when (selectedTab) {
             AnalyticsTab.DAILY   -> DailyTab(
                 todaySeconds      = todaySeconds,
+                todayAvgSession   = todayAvgSession,
+                todaySessions     = todaySessions,
                 categoryBreakdown = categoryBreakdown
             )
             AnalyticsTab.WEEKLY  -> WeeklyTab(
-                weekSeconds = weekSeconds,
-                weeklyData  = weeklyData
+                weekSeconds    = weekSeconds,
+                weeklyDailyAvg = weeklyDailyAvg,
+                weeklyData     = weeklyData,
+                dateDetailMap  = dateDetailMap
             )
             AnalyticsTab.MONTHLY -> MonthlyTab(
-                heatmapData = monthlyHeatmap
+                heatmapData        = monthlyHeatmap,
+                monthlyActiveDays  = monthlyActiveDays,
+                monthlyTotalSeconds = monthlyTotalSeconds,
+                dateDetailMap      = dateDetailMap
             )
         }
 
@@ -105,7 +125,7 @@ fun AnalyticsScreen(
     }
 }
 
-// ── Tab row ───────────────────────────────────────────────────────────────────
+// ── Tab Row ───────────────────────────────────────────────────────────────────
 
 @Composable
 private fun AnalyticsTabRow(
@@ -155,24 +175,43 @@ private fun AnalyticsTabRow(
     }
 }
 
-// ── Daily tab ─────────────────────────────────────────────────────────────────
+// ── Daily Tab ─────────────────────────────────────────────────────────────────
 
 @Composable
 private fun DailyTab(
     todaySeconds: Int,
+    todayAvgSession: Int,
+    todaySessions: List<StudySession>,
     categoryBreakdown: List<CategoryTotal>
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
-        // Total today card
+        // Main total card
         StatSectionCard(
-            label = "Today's total",
+            label = "Today's Total Focus Time",
             value = formatSeconds(todaySeconds)
         )
 
+        // Summary stats row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SmallStatCard(
+                label    = "Sessions Completed",
+                value    = "${todaySessions.size}",
+                modifier = Modifier.weight(1f)
+            )
+            SmallStatCard(
+                label    = "Avg Session Length",
+                value    = formatSeconds(todayAvgSession),
+                modifier = Modifier.weight(1f)
+            )
+        }
+
         // Subject breakdown
         if (categoryBreakdown.isNotEmpty()) {
-            SectionLabel("Subject breakdown")
+            SectionLabel("Subject Breakdown")
 
             categoryBreakdown.forEach { item ->
                 CategoryBreakdownRow(
@@ -181,54 +220,151 @@ private fun DailyTab(
                     totalSeconds  = todaySeconds
                 )
             }
+        }
+
+        // Today's Session History Log
+        SectionLabel("Today's Completed Sessions")
+
+        if (todaySessions.isNotEmpty()) {
+            todaySessions.forEach { session ->
+                SessionLogRow(session = session)
+            }
         } else {
-            EmptyState(message = "No sessions today yet")
+            EmptyState(message = "No sessions recorded today yet")
         }
     }
 }
 
-// ── Weekly tab ────────────────────────────────────────────────────────────────
+@Composable
+private fun SessionLogRow(session: StudySession) {
+    val timeFormatted = formatTimestamp(session.startTime)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(12.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(
+            modifier              = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment     = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text       = session.category,
+                    fontSize   = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color      = ZenithPlatinum
+                )
+                Text(
+                    text     = timeFormatted,
+                    fontSize = 11.sp,
+                    color    = ZenithMuted,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+
+            Text(
+                text       = formatSeconds(session.durationSeconds),
+                fontSize   = 14.sp,
+                fontWeight = FontWeight.Light,
+                color      = ZenithPlatinum
+            )
+        }
+    }
+}
+
+// ── Weekly Tab ────────────────────────────────────────────────────────────────
 
 @Composable
 private fun WeeklyTab(
     weekSeconds: Int,
-    weeklyData: List<DayData>
+    weeklyDailyAvg: Int,
+    weeklyData: List<DayData>,
+    dateDetailMap: Map<String, DayDetail>
 ) {
+    var selectedDay by remember { mutableStateOf<DayData?>(null) }
+
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
-        StatSectionCard(
-            label = "This week",
-            value = formatSeconds(weekSeconds)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SmallStatCard(
+                label    = "This Week Total",
+                value    = formatSeconds(weekSeconds),
+                modifier = Modifier.weight(1f)
+            )
+            SmallStatCard(
+                label    = "Daily Average",
+                value    = formatSeconds(weeklyDailyAvg),
+                modifier = Modifier.weight(1f)
+            )
+        }
 
         val bestDay = weeklyData.maxByOrNull { it.seconds }
         if (bestDay != null && bestDay.seconds > 0) {
             StatSectionCard(
-                label = "Best day",
-                value = "${bestDay.label}  ${formatSeconds(bestDay.seconds)}"
+                label = "Best Day This Week",
+                value = "${bestDay.label}  •  ${formatSeconds(bestDay.seconds)}"
             )
         }
 
-        SectionLabel("Daily breakdown")
+        SectionLabel("Weekly Daily Overview (Tap bar to inspect category breakdown)")
 
         WeeklyBarChart(
-            data     = weeklyData,
-            modifier = Modifier.padding(top = 8.dp)
+            data        = weeklyData,
+            selectedDay = selectedDay,
+            onDaySelect = { selectedDay = it },
+            modifier    = Modifier.padding(top = 8.dp)
         )
+
+        // Selected Day Details with Category Breakdown
+        selectedDay?.let { day ->
+            val dayDetail = dateDetailMap[day.dateStr]
+            SelectedDayDetailCard(
+                dateLabel = "${day.label} (${day.dateStr})",
+                dayDetail = dayDetail
+            )
+        }
     }
 }
 
-// ── Monthly tab ───────────────────────────────────────────────────────────────
+// ── Monthly Tab ───────────────────────────────────────────────────────────────
 
 @Composable
 private fun MonthlyTab(
-    heatmapData: Map<String, Int>
+    heatmapData: Map<String, Int>,
+    monthlyActiveDays: Int,
+    monthlyTotalSeconds: Int,
+    dateDetailMap: Map<String, DayDetail>
 ) {
+    var selectedDateStr by remember { mutableStateOf<String?>(null) }
+
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
 
-        SectionLabel("This month")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SmallStatCard(
+                label    = "Monthly Total",
+                value    = formatSeconds(monthlyTotalSeconds),
+                modifier = Modifier.weight(1f)
+            )
+            SmallStatCard(
+                label    = "Active Days",
+                value    = "$monthlyActiveDays Days",
+                modifier = Modifier.weight(1f)
+            )
+        }
 
-        // Heatmap
+        SectionLabel("Monthly Activity Heatmap (Tap day cell to inspect category breakdown)")
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -237,15 +373,129 @@ private fun MonthlyTab(
                 .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(16.dp))
                 .padding(16.dp)
         ) {
-            MonthlyHeatmap(data = heatmapData)
+            MonthlyHeatmap(
+                data        = heatmapData,
+                onDaySelect = { dateStr, _ ->
+                    selectedDateStr = dateStr
+                }
+            )
         }
 
-        // Intensity legend
+        selectedDateStr?.let { dateStr ->
+            val dayDetail = dateDetailMap[dateStr]
+            SelectedDayDetailCard(
+                dateLabel = "Date: $dateStr",
+                dayDetail = dayDetail
+            )
+        }
+
         HeatmapLegend()
     }
 }
 
-// ── Reusable small composables ────────────────────────────────────────────────
+// ── Selected Day Detailed Breakdown Card ──────────────────────────────────────
+
+@Composable
+private fun SelectedDayDetailCard(
+    dateLabel: String,
+    dayDetail: DayDetail?
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithBorderMid, RoundedCornerShape(16.dp))
+            .padding(18.dp)
+    ) {
+        Column {
+            Row(
+                modifier              = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment     = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text       = dateLabel,
+                        fontSize   = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color      = ZenithPlatinum
+                    )
+                    Text(
+                        text     = if (dayDetail != null && dayDetail.totalSeconds > 0)
+                            "${dayDetail.categories.size} subject(s) studied"
+                        else
+                            "No study sessions recorded",
+                        fontSize = 11.sp,
+                        color    = ZenithMuted,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+
+                Text(
+                    text       = formatSeconds(dayDetail?.totalSeconds ?: 0),
+                    fontSize   = 18.sp,
+                    fontWeight = FontWeight.Light,
+                    color      = ZenithPlatinum
+                )
+            }
+
+            if (dayDetail != null && dayDetail.categories.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text          = "Category Breakdown",
+                    fontSize      = 11.sp,
+                    color         = ZenithMuted,
+                    letterSpacing = 0.8.sp
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                dayDetail.categories.forEach { catItem ->
+                    val fraction = if (dayDetail.totalSeconds > 0)
+                        catItem.seconds.toFloat() / dayDetail.totalSeconds
+                    else 0f
+                    val percent = (fraction * 100).toInt()
+
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Row(
+                            modifier              = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text     = catItem.category,
+                                fontSize = 13.sp,
+                                color    = ZenithSilver
+                            )
+                            Text(
+                                text     = "${formatSeconds(catItem.seconds)} ($percent%)",
+                                fontSize = 12.sp,
+                                color    = ZenithMuted
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(ZenithBorderSubtle)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(fraction)
+                                    .height(3.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(ZenithPlatinum)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── Reusable Small Composables ────────────────────────────────────────────────
 
 @Composable
 private fun StatSectionCard(label: String, value: String) {
@@ -259,9 +509,9 @@ private fun StatSectionCard(label: String, value: String) {
     ) {
         Column {
             Text(
-                text      = label,
-                fontSize  = 11.sp,
-                color     = ZenithMuted,
+                text          = label,
+                fontSize      = 11.sp,
+                color         = ZenithMuted,
                 letterSpacing = 0.8.sp
             )
             Text(
@@ -270,6 +520,33 @@ private fun StatSectionCard(label: String, value: String) {
                 fontWeight = FontWeight.Light,
                 color      = ZenithPlatinum,
                 modifier   = Modifier.padding(top = 6.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmallStatCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(16.dp))
+            .padding(16.dp)
+    ) {
+        Column {
+            Text(
+                text          = label,
+                fontSize      = 11.sp,
+                color         = ZenithMuted,
+                letterSpacing = 0.6.sp
+            )
+            Text(
+                text       = value,
+                fontSize   = 20.sp,
+                fontWeight = FontWeight.Light,
+                color      = ZenithPlatinum,
+                modifier   = Modifier.padding(top = 4.dp)
             )
         }
     }
@@ -292,6 +569,7 @@ private fun CategoryBreakdownRow(
     totalSeconds: Int
 ) {
     val fraction = if (totalSeconds > 0) seconds.toFloat() / totalSeconds else 0f
+    val percent  = (fraction * 100).toInt()
 
     Column(
         modifier = Modifier
@@ -313,27 +591,26 @@ private fun CategoryBreakdownRow(
                 color      = ZenithPlatinum
             )
             Text(
-                text     = formatSeconds(seconds),
-                fontSize = 14.sp,
+                text     = "${formatSeconds(seconds)} ($percent%)",
+                fontSize = 13.sp,
                 color    = ZenithSilver
             )
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Progress bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(2.dp)
-                .clip(RoundedCornerShape(1.dp))
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
                 .background(ZenithBorderSubtle)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction)
-                    .height(2.dp)
-                    .clip(RoundedCornerShape(1.dp))
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
                     .background(ZenithPlatinum)
             )
         }
@@ -345,7 +622,7 @@ private fun EmptyState(message: String) {
     Box(
         modifier         = Modifier
             .fillMaxWidth()
-            .padding(vertical = 32.dp),
+            .padding(vertical = 24.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -390,10 +667,21 @@ private fun HeatmapLegend() {
     }
 }
 
-// ── Formatter ─────────────────────────────────────────────────────────────────
+// ── Formatters ────────────────────────────────────────────────────────────────
 
 private fun formatSeconds(seconds: Int): String {
     val h = seconds / 3600
     val m = (seconds % 3600) / 60
-    return "${h}h ${m}m"
+    return when {
+        h > 0 -> "${h}h ${m}m"
+        m > 0 -> "${m}m"
+        else  -> "0m"
+    }
+}
+
+private fun formatTimestamp(timestamp: Long): String {
+    if (timestamp == 0L) return ""
+    return Instant.ofEpochMilli(timestamp)
+        .atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("hh:mm a"))
 }

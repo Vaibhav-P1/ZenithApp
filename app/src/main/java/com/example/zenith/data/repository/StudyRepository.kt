@@ -171,8 +171,12 @@ class StudyRepository @Inject constructor(
 
 
     // All-time category totals — used by ProfileViewModel
+    fun getTodaySessions(): Flow<List<StudySession>> =
+        sessionDao.getSessionsByDate(today())
+
+    // All-time category totals — used by ProfileViewModel & Achievements
     fun getAllCategoryTotals(): Flow<List<CategoryTotal>> =
-        sessionDao.getCategoryBreakdownForDate("%")  // 'll fix this properly
+        sessionDao.getAllCategoryTotals()
 }
 
 // Result type for adding a category — cleaner than throwing exceptions

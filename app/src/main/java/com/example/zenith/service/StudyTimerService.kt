@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -208,29 +210,46 @@ class StudyTimerService : Service() {
         }
 
         val timeText = formatSeconds(_totalSeconds.value)
-        val statusText = if (isRunning) "Studying" else "Paused"
+        val categoryName = _selectedCategory.value
+        val statusTitle = if (isRunning) "ZENITH • Focus Session" else "ZENITH • Session Paused"
+        val statusSymbol = if (isRunning) "▶ Active" else "⏸ Paused"
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        // Load Zenith App Logo for LargeIcon
+        val appLogoBitmap: Bitmap? = try {
+            BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+        } catch (e: Exception) {
+            null
+        }
+
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("$statusText • ${_selectedCategory.value}")
-            .setContentText(timeText)
+            .setContentTitle(statusTitle)
+            .setContentText("⏱ $timeText  |  📚 $categoryName")
+            .setSubText("Category: $categoryName")
             .setContentIntent(openAppPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("⏱ Time Elapsed: $timeText\n📚 Subject: $categoryName\nStatus: $statusSymbol")
+                    .setBigContentTitle(statusTitle)
+                    .setSummaryText("Category: $categoryName")
+            )
             .addAction(
                 0,
-                if (isRunning) "Pause" else "Resume",
+                if (isRunning) "⏸ Pause" else "▶ Resume",
                 pauseResumePending
             )
-            .addAction(0, "Stop", stopPending)
-            .setStyle(
-                androidx.media.app.NotificationCompat.MediaStyle()
-                    .setShowActionsInCompactView(0, 1)
-            )
-            .build()
+            .addAction(0, "⏹ Stop", stopPending)
+
+        if (appLogoBitmap != null) {
+            builder.setLargeIcon(appLogoBitmap)
+        }
+
+        return builder.build()
     }
 
     private fun createNotificationChannel() {

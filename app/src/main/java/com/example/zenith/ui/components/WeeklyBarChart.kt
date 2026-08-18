@@ -1,35 +1,30 @@
 package com.example.zenith.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.zenith.ui.theme.*
 import com.example.zenith.viewmodel.DayData
 
 // ─────────────────────────────────────────────────────────────────────────────
-// WeeklyBarChart — Canvas drawn bar chart for Mon–Sun
-//
-// What you'll learn:
-//   • drawRoundRect — rounded rectangle on Canvas
-//   • Scaling values to pixel height — key chart math
-//   • Drawing text on Canvas with nativeCanvas
+// WeeklyBarChart — Interactive, Canvas-drawn bar chart with duration labels
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun WeeklyBarChart(
     data: List<DayData>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedDay: DayData? = null,
+    onDaySelect: (DayData) -> Unit = {}
 ) {
     if (data.isEmpty()) return
 
@@ -38,61 +33,110 @@ fun WeeklyBarChart(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(160.dp)
+            .height(180.dp)
+            .pointerInput(data) {
+                detectTapGestures { tapOffset ->
+                    val canvasWidth = size.width
+                    val barCount = data.size
+                    val totalSpacing = canvasWidth * 0.35f
+                    val barWidth = (canvasWidth - totalSpacing) / barCount
+                    val spacing = totalSpacing / (barCount + 1)
+
+                    data.forEachIndexed { index, day ->
+                        val xStart = spacing + index * (barWidth + spacing)
+                        val xEnd = xStart + barWidth
+                        if (tapOffset.x in xStart..xEnd) {
+                            onDaySelect(day)
+                        }
+                    }
+                }
+            }
     ) {
         val canvasWidth  = size.width
         val canvasHeight = size.height
 
         val barCount     = data.size
-        val totalSpacing = canvasWidth * 0.4f
+        val totalSpacing = canvasWidth * 0.35f
         val barWidth     = (canvasWidth - totalSpacing) / barCount
         val spacing      = totalSpacing / (barCount + 1)
 
-        // Reserve bottom 28px for day labels
-        val chartHeight  = canvasHeight - 28.dp.toPx()
+        // Top 24px for duration text, bottom 24px for day labels
+        val topPadding   = 24.dp.toPx()
+        val bottomPadding = 24.dp.toPx()
+        val chartHeight  = canvasHeight - topPadding - bottomPadding
 
         data.forEachIndexed { index, day ->
+            val isSelected = selectedDay?.dateStr == day.dateStr
 
             val x = spacing + index * (barWidth + spacing)
 
             // Scale bar height to available chart height
             val heightRatio = day.seconds.toFloat() / maxSeconds
             val barHeight   = (chartHeight * heightRatio).coerceAtLeast(
-                if (day.seconds > 0) 8.dp.toPx() else 0f
+                if (day.seconds > 0) 10.dp.toPx() else 4.dp.toPx()
             )
-            val y = chartHeight - barHeight
+            val y = topPadding + (chartHeight - barHeight)
 
-            // Bar color — today gets platinum, others get muted
+            // Bar color
             val barColor = when {
-                day.isToday && day.seconds > 0 -> ZenithPlatinum
-                day.isToday                    -> ZenithBorderMid
-                day.seconds > 0                -> ZenithSilver.copy(alpha = 0.5f)
+                isSelected                     -> ZenithPlatinum
+                day.isToday && day.seconds > 0 -> ZenithPlatinum.copy(alpha = 0.9f)
+                day.seconds > 0                -> ZenithSilver.copy(alpha = 0.55f)
                 else                           -> ZenithBorderSubtle
             }
 
             // Draw bar
             drawRoundRect(
-                color       = barColor,
-                topLeft     = Offset(x, y),
-                size        = Size(barWidth, barHeight.coerceAtLeast(4.dp.toPx())),
-                cornerRadius = CornerRadius(4.dp.toPx())
+                color        = barColor,
+                topLeft      = Offset(x, y),
+                size         = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(6.dp.toPx())
             )
 
-            // Draw day label below bar
+            // Duration text above bar (if > 0)
+            if (day.seconds > 0) {
+                val labelText = formatCompactSeconds(day.seconds)
+                drawContext.canvas.nativeCanvas.drawText(
+                    labelText,
+                    x + barWidth / 2,
+                    y - 6.dp.toPx(),
+                    android.graphics.Paint().apply {
+                        color = if (isSelected || day.isToday)
+                            android.graphics.Color.parseColor("#FFFFFF")
+                        else
+                            android.graphics.Color.parseColor("#9A9AB0")
+                        textSize = 10.dp.toPx()
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        isAntiAlias = true
+                    }
+                )
+            }
+
+            // Day label below bar
             drawContext.canvas.nativeCanvas.drawText(
                 day.label,
                 x + barWidth / 2,
-                canvasHeight,
+                canvasHeight - 4.dp.toPx(),
                 android.graphics.Paint().apply {
-                    color     = if (day.isToday)
+                    color = if (isSelected || day.isToday)
                         android.graphics.Color.parseColor("#E8E8F0")
                     else
-                        android.graphics.Color.parseColor("#7A7A8A")
-                    textSize  = 10.dp.toPx()
+                        android.graphics.Color.parseColor("#6A6A7A")
+                    textSize = 11.dp.toPx()
                     textAlign = android.graphics.Paint.Align.CENTER
                     isAntiAlias = true
                 }
             )
         }
+    }
+}
+
+private fun formatCompactSeconds(seconds: Int): String {
+    val h = seconds / 3600
+    val m = (seconds % 3600) / 60
+    return when {
+        h > 0 -> "${h}h${if (m > 0) "${m}m" else ""}"
+        m > 0 -> "${m}m"
+        else  -> "<1m"
     }
 }

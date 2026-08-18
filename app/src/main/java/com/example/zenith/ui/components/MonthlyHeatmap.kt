@@ -1,6 +1,7 @@
 package com.example.zenith.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -8,6 +9,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.example.zenith.ui.theme.*
 import java.time.LocalDate
@@ -15,89 +18,123 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
 // ─────────────────────────────────────────────────────────────────────────────
-// MonthlyHeatmap — GitHub contribution style calendar
-//
-// Draws a grid of cells, one per day of the current month.
-// Cell color intensity = how many seconds studied that day.
-//
-// What you'll learn:
-//   • YearMonth — Java time API for month calculations
-//   • Mapping data intensity to color alpha
-//   • Grid layout math on Canvas (row/col → pixel position)
+// MonthlyHeatmap — Dynamic grid height calculation with weekday headers
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 fun MonthlyHeatmap(
     data: Map<String, Int>,         // date string → seconds
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDaySelect: (dateStr: String, seconds: Int) -> Unit = { _, _ -> }
 ) {
     val dateFormatter  = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     val today          = LocalDate.now()
     val yearMonth      = YearMonth.of(today.year, today.month)
     val daysInMonth    = yearMonth.lengthOfMonth()
 
-    // Max seconds in any day this month — used to scale intensity
     val maxSeconds = data.values.maxOrNull()?.coerceAtLeast(1) ?: 1
-
-    // Grid: 7 columns (days of week), rows as needed
     val cols = 7
+    val firstDayOfWeek = yearMonth.atDay(1).dayOfWeek.value - 1
+    val totalGridCells = daysInMonth + firstDayOfWeek
+    val numRows = kotlin.math.ceil(totalGridCells / 7.0).toInt()
 
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(120.dp)
-    ) {
-        val canvasWidth = size.width
-        val cellSize    = (canvasWidth / (cols + 0.5f))
-        val gap         = cellSize * 0.15f
-        val actualCell  = cellSize - gap
+    val weekdayLabels = listOf("M", "T", "W", "T", "F", "S", "S")
 
-        // Find what day of week the 1st falls on (1=Mon, 7=Sun)
-        val firstDayOfWeek = yearMonth.atDay(1).dayOfWeek.value - 1  // 0-indexed
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        val availableWidth = maxWidth
+        val cellSize = availableWidth / cols
+        val topHeaderPadding = 24.dp
 
-        (1..daysInMonth).forEach { day ->
-            val date    = yearMonth.atDay(day)
-            val dateStr = date.format(dateFormatter)
+        // Dynamic total height calculation ensures NO bottom row clipping!
+        val totalCanvasHeight = topHeaderPadding + (cellSize * numRows)
 
-            // Position in grid accounting for starting offset
-            val position = day - 1 + firstDayOfWeek
-            val col      = position % cols
-            val row      = position / cols
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(totalCanvasHeight)
+                .pointerInput(data) {
+                    detectTapGestures { tapOffset ->
+                        val pxCellSize = size.width / cols
+                        val headerOffsetPx = 24.dp.toPx()
 
-            val x = col * cellSize + gap / 2
-            val y = row * cellSize + gap / 2
+                        if (tapOffset.y > headerOffsetPx) {
+                            val col = (tapOffset.x / pxCellSize).toInt().coerceIn(0, 6)
+                            val row = ((tapOffset.y - headerOffsetPx) / pxCellSize).toInt().coerceAtLeast(0)
+                            val position = row * cols + col
+                            val dayNumber = position - firstDayOfWeek + 1
 
-            // Get seconds for this day
-            val seconds = data[dateStr] ?: 0
+                            if (dayNumber in 1..daysInMonth) {
+                                val date = yearMonth.atDay(dayNumber)
+                                val dateStr = date.format(dateFormatter)
+                                onDaySelect(dateStr, data[dateStr] ?: 0)
+                            }
+                        }
+                    }
+                }
+        ) {
+            val canvasWidth = size.width
+            val pxCell = canvasWidth / cols
+            val pxGap = pxCell * 0.16f
+            val pxActualCell = pxCell - pxGap
 
-            // Map seconds to color intensity
-            val intensity = seconds.toFloat() / maxSeconds
-
-            val cellColor = when {
-                date > today    -> ZenithBorderSubtle           // future days
-                seconds == 0    -> ZenithSurfaceVar             // studied nothing
-                intensity < 0.3 -> ZenithPlatinum.copy(alpha = 0.25f)
-                intensity < 0.6 -> ZenithPlatinum.copy(alpha = 0.50f)
-                intensity < 0.8 -> ZenithPlatinum.copy(alpha = 0.75f)
-                else            -> ZenithPlatinum               // peak day
-            }
-
-            // Highlight today with a border
-            if (date == today) {
-                drawRoundRect(
-                    color        = ZenithBorderStrong,
-                    topLeft      = Offset(x - 1.5f, y - 1.5f),
-                    size         = Size(actualCell + 3f, actualCell + 3f),
-                    cornerRadius = CornerRadius(3.dp.toPx())
+            // Draw weekday headers (M T W T F S S)
+            weekdayLabels.forEachIndexed { index, label ->
+                val headerX = index * pxCell + pxCell / 2
+                drawContext.canvas.nativeCanvas.drawText(
+                    label,
+                    headerX,
+                    14.dp.toPx(),
+                    android.graphics.Paint().apply {
+                        color = android.graphics.Color.parseColor("#6A6A7A")
+                        textSize = 10.dp.toPx()
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        isAntiAlias = true
+                    }
                 )
             }
 
-            drawRoundRect(
-                color        = cellColor,
-                topLeft      = Offset(x, y),
-                size         = Size(actualCell, actualCell),
-                cornerRadius = CornerRadius(3.dp.toPx())
-            )
+            val pxHeaderOffset = 24.dp.toPx()
+
+            (1..daysInMonth).forEach { day ->
+                val date = yearMonth.atDay(day)
+                val dateStr = date.format(dateFormatter)
+
+                val position = day - 1 + firstDayOfWeek
+                val col = position % cols
+                val row = position / cols
+
+                val x = col * pxCell + pxGap / 2
+                val y = pxHeaderOffset + row * pxCell + pxGap / 2
+
+                val seconds = data[dateStr] ?: 0
+                val intensity = seconds.toFloat() / maxSeconds
+
+                val cellColor = when {
+                    date > today    -> ZenithBorderSubtle
+                    seconds == 0    -> ZenithSurfaceVar
+                    intensity < 0.3 -> ZenithPlatinum.copy(alpha = 0.30f)
+                    intensity < 0.6 -> ZenithPlatinum.copy(alpha = 0.55f)
+                    intensity < 0.8 -> ZenithPlatinum.copy(alpha = 0.80f)
+                    else            -> ZenithPlatinum
+                }
+
+                // Highlight today with border
+                if (date == today) {
+                    drawRoundRect(
+                        color        = ZenithAmber,
+                        topLeft      = Offset(x - 1.5f, y - 1.5f),
+                        size         = Size(pxActualCell + 3f, pxActualCell + 3f),
+                        cornerRadius = CornerRadius(4.dp.toPx())
+                    )
+                }
+
+                drawRoundRect(
+                    color        = cellColor,
+                    topLeft      = Offset(x, y),
+                    size         = Size(pxActualCell, pxActualCell),
+                    cornerRadius = CornerRadius(4.dp.toPx())
+                )
+            }
         }
     }
 }
