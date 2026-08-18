@@ -1,65 +1,44 @@
 package com.example.zenith.ui.components
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TimerDisplay — The premium digit clock at the heart of Zenith
-//
-// Renders HH:MM:SS where each digit animates independently.
-// When a digit changes, the old one slides up and out while
-// the new one slides up and in — like a split-flap airport board.
-//
-// What you'll learn here:
-//   • AnimatedContent — animates between two composable states
-//   • slideInVertically / slideOutVertically — directional slide transitions
-//   • togetherWith — combines enter + exit into one ContentTransform
-//   • Breaking UI into tiny single-responsibility composables
-//     (TimerDisplay → TimerDigitPair → AnimatedDigit)
+// Fully responsive, normalized against system font scaling to prevent clipping
 // ─────────────────────────────────────────────────────────────────────────────
-
-// ── Public composable ─────────────────────────────────────────────────────────
-
-// totalSeconds — the raw seconds count from your ViewModel.
-// TimerDisplay converts it to HH:MM:SS and renders each digit.
-//
-// Example: 8072 seconds → 02:14:32
-//   hours   = 8072 / 3600 = 2
-//   minutes = (8072 % 3600) / 60 = 14
-//   seconds = 8072 % 60 = 32
 
 @Composable
 fun TimerDisplay(
     totalSeconds: Int,
     modifier: Modifier = Modifier,
     color: Color = Color.White,
-    fontSize: Int = 86          // ← new parameter with default
+    fontSize: Int = 68,
+    fontWeight: FontWeight = FontWeight.Light
 ) {
-    // ── Time math ─────────────────────────────────────────────────────────
+    val density = LocalDensity.current
+    // Normalize against system font scale setting (prevents clipping on devices with large font scaling)
+    val scaledFontSize = (fontSize.toFloat() / density.fontScale).sp
+
     val hours   = totalSeconds / 3600
     val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
 
-    // Each unit is split into tens digit + units digit
-    // Example: 34 minutes → tens = 3, units = 4
     val hourTens   = hours / 10
     val hourUnits  = hours % 10
     val minTens    = minutes / 10
@@ -67,70 +46,62 @@ fun TimerDisplay(
     val secTens    = seconds / 10
     val secUnits   = seconds % 10
 
-    // ── Layout ────────────────────────────────────────────────────────────
-    // Row of: [HH] [:] [MM] [:] [SS]
     Row(
-        modifier            = modifier,
-        verticalAlignment   = Alignment.CenterVertically,
+        modifier              = modifier,
+        verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-
         // Hours
-        TimerDigitPair(tens = hourTens, units = hourUnits, color = color,fontSize = fontSize)
+        TimerDigitPair(tens = hourTens, units = hourUnits, color = color, fontSize = scaledFontSize, fontWeight = fontWeight)
 
         // Separator
-        TimerSeparator(color = color.copy(alpha = 0.4f),fontSize = fontSize)
+        TimerSeparator(color = color.copy(alpha = 0.4f), fontSize = scaledFontSize, fontWeight = fontWeight)
 
         // Minutes
-        TimerDigitPair(tens = minTens, units = minUnits, color = color,fontSize = fontSize)
+        TimerDigitPair(tens = minTens, units = minUnits, color = color, fontSize = scaledFontSize, fontWeight = fontWeight)
 
         // Separator
-        TimerSeparator(color = color.copy(alpha = 0.4f),fontSize = fontSize)
+        TimerSeparator(color = color.copy(alpha = 0.4f), fontSize = scaledFontSize, fontWeight = fontWeight)
 
         // Seconds
-        TimerDigitPair(tens = secTens, units = secUnits, color = color,fontSize = fontSize)
+        TimerDigitPair(tens = secTens, units = secUnits, color = color, fontSize = scaledFontSize, fontWeight = fontWeight)
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// PRIVATE COMPOSABLES
-// Each composable below does exactly one thing.
-// This is the single-responsibility principle applied to UI.
-// ─────────────────────────────────────────────────────────────────────────────
-
-// Renders one two-digit group — e.g. "14" for minutes
 @Composable
 private fun TimerDigitPair(
     tens: Int,
     units: Int,
     color: Color,
-    fontSize: Int
+    fontSize: TextUnit,
+    fontWeight: FontWeight
 ) {
     Row {
-        AnimatedDigit(digit = tens,  color = color, fontSize = fontSize)
-        AnimatedDigit(digit = units, color = color, fontSize = fontSize)
+        AnimatedDigit(digit = tens,  color = color, fontSize = fontSize, fontWeight = fontWeight)
+        AnimatedDigit(digit = units, color = color, fontSize = fontSize, fontWeight = fontWeight)
     }
 }
 
-// Renders a single digit with a slide animation on change.
-// When `digit` changes, the old value slides out upward
-// and the new value slides in from below.
-// Renders a single digit with a slide animation on change.
 @Composable
 private fun AnimatedDigit(
     digit: Int,
     color: Color,
-    fontSize: Int
+    fontSize: TextUnit,
+    fontWeight: FontWeight
 ) {
     AnimatedContent(
         targetState = digit,
         transitionSpec = {
             val enter = slideInVertically(
-                initialOffsetY = { fullHeight -> fullHeight }
-            )
+                animationSpec = tween(durationMillis = 300),
+                initialOffsetY = { fullHeight -> (fullHeight * 0.3f).toInt() }
+            ) + fadeIn(animationSpec = tween(durationMillis = 300))
+
             val exit = slideOutVertically(
-                targetOffsetY = { fullHeight -> -fullHeight }
-            )
+                animationSpec = tween(durationMillis = 300),
+                targetOffsetY = { fullHeight -> (-fullHeight * 0.3f).toInt() }
+            ) + fadeOut(animationSpec = tween(durationMillis = 300))
+
             enter togetherWith exit
         },
         label = "digit_$digit"
@@ -138,29 +109,33 @@ private fun AnimatedDigit(
         Text(
             text  = targetDigit.toString(),
             style = TextStyle(
-                fontSize      = fontSize.sp,    // ← uses passed-in size
-                fontWeight    = FontWeight.Thin,
-                letterSpacing = (-2).sp,      // ← tighter spacing, digits closer
-                color         = color
+                fontSize            = fontSize,
+                fontWeight          = fontWeight,
+                letterSpacing       = (-1).sp,
+                color               = color,
+                fontFamily          = FontFamily.Default,
+                fontFeatureSettings = "tnum"
             )
         )
     }
 }
 
-// The colon separator between digit pairs
 @Composable
 private fun TimerSeparator(
     color: Color,
-    fontSize: Int
+    fontSize: TextUnit,
+    fontWeight: FontWeight
 ) {
     Text(
         text  = ":",
         style = TextStyle(
-            fontSize      = fontSize.sp,            // ← match digit size
-            fontWeight    = FontWeight.Thin,
-            letterSpacing = (-2).sp,
-            color         = color
+            fontSize            = fontSize,
+            fontWeight          = fontWeight,
+            letterSpacing       = (-1).sp,
+            color               = color,
+            fontFamily          = FontFamily.Default,
+            fontFeatureSettings = "tnum"
         ),
-        modifier = Modifier.padding(bottom = 8.dp) // colon sits slightly high, nudge down
+        modifier = Modifier.padding(bottom = 4.dp, start = 1.dp, end = 1.dp)
     )
 }
