@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="128dp"
+    android:background="@drawable/bg_notification_card"
+    android:padding="12dp">
+
+    <!-- Top Bar: Zenith Logo + Category Badge -->
+    <RelativeLayout
+        android:id="@+id/rlTopHeader"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <!-- Solid White Zenith Logo -->
+        <ImageView
+            android:id="@+id/ivLogo"
+            android:layout_width="90dp"
+            android:layout_height="20dp"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:scaleType="fitStart"
+            android:src="@drawable/ic_zenith_logo_white" />
+
+        <!-- Active Category Badge -->
+        <TextView
+            android:id="@+id/tvCategory"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="@drawable/bg_notification_pill"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="4dp"
+            android:text="Category: DSA"
+            android:textColor="#E0E0E6"
+            android:textSize="11sp" />
+    </RelativeLayout>
+
+    <!-- Center: Large Home Screen Style Timer Display (00:00:00) -->
+    <TextView
+        android:id="@+id/tvTimer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/rlTopHeader"
+        android:layout_centerHorizontal="true"
+        android:layout_marginTop="4dp"
+        android:letterSpacing="-0.02"
+        android:text="00:00:00"
+        android:textColor="#FFFFFF"
+        android:textSize="30sp"
+        android:textStyle="bold" />
+
+    <!-- Bottom Action Controls: Pause/Resume & Stop Buttons -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:orientation="horizontal">
+
+        <!-- Pause / Resume Button -->
+        <TextView
+            android:id="@+id/btnPauseResume"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/bg_notification_btn_primary"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="6dp"
+            android:text="Pause"
+            android:textColor="#09090C"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <!-- Stop Button -->
+        <TextView
+            android:id="@+id/btnStop"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_notification_btn_secondary"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="6dp"
+            android:text="Stop"
+            android:textColor="#C0C0CB"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+</RelativeLayout>

@@ -7,10 +7,13 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.example.zenith.MainActivity
 import com.example.zenith.R
@@ -26,7 +29,7 @@ import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
 // ─────────────────────────────────────────────────────────────────────────────
-// StudyTimerService — Foreground service that keeps timer alive in background
+// StudyTimerService — Foreground service with Android 14 FGS type support
 // ─────────────────────────────────────────────────────────────────────────────
 
 @AndroidEntryPoint
@@ -103,7 +106,9 @@ class StudyTimerService : Service() {
                     sessionStartTime = System.currentTimeMillis()
                 }
                 _timerState.value = TimerState.RUNNING
-                startForeground(NOTIFICATION_ID, buildNotification())
+                
+                val notification = buildNotification()
+                startForegroundSafely(notification)
                 startTicking()
             }
             ACTION_PAUSE -> {
@@ -120,6 +125,28 @@ class StudyTimerService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    private fun startForegroundSafely(notification: Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                } else {
+                    0
+                }
+                startForeground(NOTIFICATION_ID, notification, fgsType)
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (e: Exception) {
+            Log.e("Zenith", "startForeground failed: ${e.message}", e)
+            try {
+                startForeground(NOTIFICATION_ID, notification)
+            } catch (fallbackEx: Exception) {
+                Log.e("Zenith", "Fallback startForeground failed: ${fallbackEx.message}", fallbackEx)
+            }
+        }
     }
 
     private fun startTicking() {
@@ -211,42 +238,48 @@ class StudyTimerService : Service() {
 
         val timeText = formatSeconds(_totalSeconds.value)
         val categoryName = _selectedCategory.value
-        val statusTitle = if (isRunning) "ZENITH • Focus Session" else "ZENITH • Session Paused"
-        val statusSymbol = if (isRunning) "▶ Active" else "⏸ Paused"
 
-        // Load Zenith App Logo for LargeIcon
-        val appLogoBitmap: Bitmap? = try {
-            BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+        // Load Zenith Logo Bitmap
+        val logoBitmap: Bitmap? = try {
+            BitmapFactory.decodeResource(resources, R.drawable.ic_zenith_logo_white)
         } catch (e: Exception) {
             null
         }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(statusTitle)
-            .setContentText("⏱ $timeText  |  📚 $categoryName")
-            .setSubText("Category: $categoryName")
+            .setContentTitle(if (isRunning) "ZENITH • Focus Session" else "ZENITH • Session Paused")
+            .setContentText("$timeText  •  Category: $categoryName")
             .setContentIntent(openAppPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setStyle(
-                NotificationCompat.BigTextStyle()
-                    .bigText("⏱ Time Elapsed: $timeText\n📚 Subject: $categoryName\nStatus: $statusSymbol")
-                    .setBigContentTitle(statusTitle)
-                    .setSummaryText("Category: $categoryName")
-            )
             .addAction(
                 0,
-                if (isRunning) "⏸ Pause" else "▶ Resume",
+                if (isRunning) "Pause" else "Resume",
                 pauseResumePending
             )
-            .addAction(0, "⏹ Stop", stopPending)
+            .addAction(0, "Stop", stopPending)
 
-        if (appLogoBitmap != null) {
-            builder.setLargeIcon(appLogoBitmap)
+        // Try applying custom RemoteViews card safely with fallback
+        try {
+            val customView = RemoteViews(packageName, R.layout.notification_custom_timer).apply {
+                setTextViewText(R.id.tvTimer, timeText)
+                setTextViewText(R.id.tvCategory, "Category: $categoryName")
+                setTextViewText(R.id.btnPauseResume, if (isRunning) "Pause" else "Resume")
+                setOnClickPendingIntent(R.id.btnPauseResume, pauseResumePending)
+                setOnClickPendingIntent(R.id.btnStop, stopPending)
+            }
+            builder.setCustomContentView(customView)
+            builder.setCustomBigContentView(customView)
+        } catch (e: Exception) {
+            Log.w("Zenith", "Could not apply custom RemoteViews: ${e.message}")
+        }
+
+        if (logoBitmap != null) {
+            builder.setLargeIcon(logoBitmap)
         }
 
         return builder.build()
