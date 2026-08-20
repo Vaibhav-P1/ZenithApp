@@ -89,10 +89,9 @@ fun ShareCardPreview(
         ShareTimeframe.MONTH -> monthBreakdown
     }
 
-    // Apply strict 30-minute threshold rule (>= 1800 seconds)
+    // Apply strict 30-minute threshold rule (>= 1800 seconds) for all subjects
     val filteredCategories = remember(activeBreakdown) {
-        val min30m = activeBreakdown.filter { it.total >= 1800 }
-        if (min30m.isNotEmpty()) min30m else activeBreakdown.take(1)
+        activeBreakdown.filter { it.total >= 1800 }.take(3)
     }
 
     val hours   = activeSeconds / 3600
@@ -353,24 +352,25 @@ private fun ShareCard(
             }
 
             // ── Subject Category Breakdown (Strict 30m+ Filtered) ─────────
-            if (categories.isNotEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF141418).copy(alpha = 0.8f))
-                        .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text          = "KEY SUBJECTS STUDIED",
-                        fontSize      = 9.sp,
-                        fontWeight    = FontWeight.Medium,
-                        color         = ZenithMuted,
-                        letterSpacing = 1.sp
-                    )
+            // ── Subject Category Breakdown (Strict 30m+ Filtered) ─────────
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF141418).copy(alpha = 0.8f))
+                    .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(12.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text          = "KEY SUBJECTS STUDIED",
+                    fontSize      = 9.sp,
+                    fontWeight    = FontWeight.Medium,
+                    color         = ZenithMuted,
+                    letterSpacing = 1.sp
+                )
 
+                if (categories.isNotEmpty()) {
                     val maxCatSec = categories.firstOrNull()?.total ?: 1
 
                     categories.take(3).forEach { cat ->
@@ -414,6 +414,13 @@ private fun ShareCard(
                             }
                         }
                     }
+                } else {
+                    Text(
+                        text       = "Study a subject for 30 min or more to display",
+                        fontSize   = 11.sp,
+                        fontWeight = FontWeight.Normal,
+                        color      = ZenithMuted
+                    )
                 }
             }
 

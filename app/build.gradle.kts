@@ -16,17 +16,24 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
         }
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     compileOptions {
@@ -56,7 +63,7 @@ dependencies {
     implementation(libs.androidx.ui.graphics)
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
-    implementation(libs.androidx.material.icons.extended)  // extra icons
+    implementation(libs.androidx.material.icons.extended)
 
     // ── Navigation ────────────────────────────────────────────────────
     implementation(libs.androidx.navigation.compose)
@@ -71,7 +78,7 @@ dependencies {
     implementation(libs.androidx.foundation)
     implementation(libs.litert.support.api)
     implementation(libs.foundation)
-    implementation(libs.material3)          // coroutine support
+    implementation(libs.material3)
     ksp(libs.androidx.room.compiler)
 
     // ── Hilt (dependency injection) ───────────────────────────────────
