@@ -32,4 +32,13 @@ interface CategoryDao {
     // Seed check — only seed if table is empty
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun count(): Int
+
+    // Clean up duplicate category names (keeps earliest created entry for each name)
+    @Query("""
+        DELETE FROM categories 
+        WHERE id NOT IN (
+            SELECT MIN(id) FROM categories GROUP BY LOWER(name)
+        )
+    """)
+    suspend fun deleteDuplicates()
 }

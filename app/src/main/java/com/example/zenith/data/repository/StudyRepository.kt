@@ -156,16 +156,19 @@ class StudyRepository @Inject constructor(
 
     // Seed default categories — called from ViewModel on first launch
     suspend fun seedDefaultCategories() {
-        if (categoryDao.count() > 0) return   // already seeded
+        // Clean up any existing duplicate entries (e.g. from previous app versions)
+        categoryDao.deleteDuplicates()
 
         DEFAULT_CATEGORIES.forEach { name ->
-            categoryDao.insertCategory(
-                Category(
-                    name      = name,
-                    isDefault = true,
-                    createdAt = System.currentTimeMillis()
+            if (categoryDao.countByName(name) == 0) {
+                categoryDao.insertCategory(
+                    Category(
+                        name      = name,
+                        isDefault = true,
+                        createdAt = System.currentTimeMillis()
+                    )
                 )
-            )
+            }
         }
     }
 

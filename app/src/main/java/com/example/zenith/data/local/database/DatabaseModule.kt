@@ -55,6 +55,20 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+// Migration from version 2 to 3 — cleans up duplicate categories and adds unique index on name
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("""
+            DELETE FROM categories WHERE id NOT IN (
+                SELECT MIN(id) FROM categories GROUP BY LOWER(name)
+            )
+        """)
+        database.execSQL("""
+            CREATE UNIQUE INDEX IF NOT EXISTS index_categories_name ON categories(name)
+        """)
+    }
+}
+
 // Default categories seeded on first launch
 val DEFAULT_CATEGORIES = listOf(
     "DSA",
@@ -80,7 +94,7 @@ object DatabaseModule {
             AppDatabase::class.java,
             "zenith_database"
         )
-            .addMigrations(MIGRATION_1_2)   // ← handles existing installs
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)   // ← handles existing installs
             .build()
     }
 
