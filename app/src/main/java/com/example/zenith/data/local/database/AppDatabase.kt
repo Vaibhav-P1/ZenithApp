@@ -2,8 +2,13 @@ package com.example.zenith.data.local.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.example.zenith.data.local.dao.ActiveSessionDao
 import com.example.zenith.data.local.dao.CategoryDao
+import com.example.zenith.data.local.dao.SyncStateDao
+import com.example.zenith.data.local.entity.ActiveInterval
+import com.example.zenith.data.local.entity.ActiveSession
 import com.example.zenith.data.local.entity.Category
+import com.example.zenith.data.local.entity.SyncState
 import com.example.zenith.data.local.dao.StudySessionDao
 import com.example.zenith.data.local.entity.StudySession
 
@@ -26,11 +31,19 @@ import com.example.zenith.data.local.entity.StudySession
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Database(
-    entities  = [StudySession::class, Category::class],
-    version   = 3,
-    exportSchema = false
+    entities  = [
+        StudySession::class,
+        Category::class,
+        ActiveSession::class,
+        ActiveInterval::class,
+        SyncState::class
+    ],
+    version   = 5,
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract val sessionDao: StudySessionDao
     abstract val categoryDao: CategoryDao
+    abstract val activeSessionDao: ActiveSessionDao
+    abstract val syncStateDao: SyncStateDao
 }

@@ -20,3 +20,7 @@ local.properties
 app/google-services.json
 *.apk
 Zenith-v1.0.0.apk
+documents/
+firebase/node_modules/
+firebase/*-debug.log
+firebase/.firebase/

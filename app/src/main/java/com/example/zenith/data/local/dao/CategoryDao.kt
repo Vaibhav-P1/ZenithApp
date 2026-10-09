@@ -4,41 +4,55 @@ import androidx.room.*
 import com.example.zenith.data.local.entity.Category
 import kotlinx.coroutines.flow.Flow
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CategoryDao — database operations for categories
-// ─────────────────────────────────────────────────────────────────────────────
+// Categories are per account: every query takes the owner's UID. Rows with ownerUid = ''
+// are legacy rows from before accounts existed and are only touched by the legacy* queries.
 
 @Dao
 interface CategoryDao {
 
-    // Insert — ignore if name already exists (prevents duplicates on re-seed)
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCategory(category: Category)
 
-    @Delete
-    suspend fun deleteCategory(category: Category)
+    // Deletes only if the category belongs to this account.
+    @Query("DELETE FROM categories WHERE id = :id AND ownerUid = :ownerUid")
+    suspend fun deleteCategory(ownerUid: String, id: Int)
 
-    // All categories — defaults first, then user categories by creation time
+    // Built-ins first, then the account's own, oldest first
     @Query("""
-        SELECT * FROM categories 
+        SELECT * FROM categories
+        WHERE ownerUid = :ownerUid
         ORDER BY isDefault DESC, createdAt ASC
     """)
-    fun getAllCategories(): Flow<List<Category>>
+    fun getAllCategories(ownerUid: String): Flow<List<Category>>
 
-    // Check if a name already exists — for duplicate validation
-    @Query("SELECT COUNT(*) FROM categories WHERE LOWER(name) = LOWER(:name)")
-    suspend fun countByName(name: String): Int
+    @Query("SELECT COUNT(*) FROM categories WHERE ownerUid = :ownerUid AND LOWER(name) = LOWER(:name)")
+    suspend fun countByName(ownerUid: String, name: String): Int
 
-    // Seed check — only seed if table is empty
-    @Query("SELECT COUNT(*) FROM categories")
-    suspend fun count(): Int
-
-    // Clean up duplicate category names (keeps earliest created entry for each name)
+    // Removes repeated names inside ONE account, keeping the oldest row.
     @Query("""
-        DELETE FROM categories 
-        WHERE id NOT IN (
-            SELECT MIN(id) FROM categories GROUP BY LOWER(name)
+        DELETE FROM categories
+        WHERE ownerUid = :ownerUid AND id NOT IN (
+            SELECT MIN(id) FROM categories WHERE ownerUid = :ownerUid GROUP BY LOWER(name)
         )
     """)
-    suspend fun deleteDuplicates()
+    suspend fun deleteDuplicates(ownerUid: String)
+
+    // ── Legacy rows (ownerUid = '') ─────────────────────────────────────
+
+    @Query("SELECT COUNT(*) FROM categories WHERE ownerUid = '' AND isDefault = 0")
+    fun legacyCustomCategoryCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM categories WHERE ownerUid = '' AND isDefault = 0")
+    suspend fun legacyCustomCategoryCountOnce(): Int
+
+    // Move legacy custom categories to the claiming account; a name the account already has is skipped.
+    @Query("UPDATE OR IGNORE categories SET ownerUid = :ownerUid WHERE ownerUid = '' AND isDefault = 0")
+    suspend fun claimLegacyCustom(ownerUid: String): Int
+
+    @Query("DELETE FROM categories WHERE ownerUid = ''")
+    suspend fun deleteLegacy()
+
+    // Built-ins now live per account, so legacy shared built-ins are obsolete.
+    @Query("DELETE FROM categories WHERE ownerUid = '' AND isDefault = 1")
+    suspend fun deleteLegacyBuiltIns()
 }

@@ -203,6 +203,8 @@ fun AddCategorySheet(
                                         errorMessage = "Max 20 characters"
                                     is AddCategoryResult.EmptyName ->
                                         errorMessage = "Name can't be empty"
+                                    is AddCategoryResult.NotSignedIn ->
+                                        errorMessage = "Sign in to add a category"
                                 }
                                 isLoading = false
                             }

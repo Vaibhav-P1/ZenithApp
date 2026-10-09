@@ -9,8 +9,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.res.stringResource
+import com.example.zenith.R
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +44,39 @@ fun ProfileScreen(
 ) {
     val authState by authViewModel.authState.collectAsStateWithLifecycle()
     val user = (authState as? AuthState.LoggedIn)?.user
+
+    // Signing out while a session is running: stop and save it first, never carry it over.
+    val signOutPrompt by authViewModel.signOutPrompt.collectAsStateWithLifecycle()
+    val signOutFailed by authViewModel.signOutFailed.collectAsStateWithLifecycle()
+    if (signOutPrompt) {
+        AlertDialog(
+            onDismissRequest = authViewModel::dismissSignOutPrompt,
+            title = { Text(stringResource(R.string.sign_out_running_title)) },
+            text = { Text(stringResource(R.string.sign_out_running_message)) },
+            confirmButton = {
+                TextButton(onClick = authViewModel::confirmStopAndSignOut) {
+                    Text(stringResource(R.string.sign_out_stop_and_sign_out))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = authViewModel::dismissSignOutPrompt) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+    if (signOutFailed) {
+        AlertDialog(
+            onDismissRequest = authViewModel::dismissSignOutFailed,
+            title = { Text(stringResource(R.string.sign_out_failed_title)) },
+            text = { Text(stringResource(R.string.sign_out_failed_message)) },
+            confirmButton = {
+                TextButton(onClick = authViewModel::dismissSignOutFailed) {
+                    Text(stringResource(R.string.notice_ok))
+                }
+            }
+        )
+    }
 
     val totalSeconds            by viewModel.totalSeconds.collectAsStateWithLifecycle()
     val todaySeconds            by viewModel.todaySeconds.collectAsStateWithLifecycle()
@@ -217,7 +254,7 @@ fun ProfileScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(50.dp))
                 .border(1.dp, ZenithRose.copy(alpha = 0.5f), RoundedCornerShape(50.dp))
-                .clickable { authViewModel.signOut() }
+                .clickable { authViewModel.onSignOutClicked() }
                 .padding(vertical = 14.dp)
         ) {
             Text(

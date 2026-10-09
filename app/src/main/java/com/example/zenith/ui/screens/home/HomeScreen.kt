@@ -41,7 +41,9 @@ import com.example.zenith.ui.components.TimerAura
 import com.example.zenith.ui.components.TimerDisplay
 import com.example.zenith.ui.components.TimerState
 import com.example.zenith.ui.theme.*
+import com.example.zenith.domain.timer.InterruptReason
 import com.example.zenith.viewmodel.HomeViewModel
+import com.example.zenith.viewmodel.SessionNotice
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HomeScreen — Modern, premium focus interface with Vector Icons & zero informal emojis
@@ -78,6 +80,97 @@ fun HomeScreen(
     var categoryToDelete by remember { mutableStateOf<Category?>(null) }
 
     val categories by viewModel.categories.collectAsStateWithLifecycle()
+
+    // Sessions recorded before accounts existed: only an explicit confirmation assigns or deletes them.
+    val showLegacyPrompt by viewModel.showLegacyPrompt.collectAsStateWithLifecycle()
+    val legacy by viewModel.legacyData.collectAsStateWithLifecycle()
+    var confirmLegacyDelete by remember { mutableStateOf(false) }
+    if (showLegacyPrompt) {
+        val resources = androidx.compose.ui.platform.LocalContext.current.resources
+        val duration = formatLegacyDuration(legacy.seconds)
+        AlertDialog(
+            onDismissRequest = viewModel::dismissLegacyPrompt,
+            title = { Text(androidx.compose.ui.res.stringResource(R.string.legacy_title)) },
+            text = {
+                Column {
+                    Text(
+                        if (legacy.sessions > 0) {
+                            resources.getString(R.string.legacy_message, legacy.sessions, duration)
+                        } else {
+                            resources.getString(R.string.legacy_message_categories_only, legacy.customCategories)
+                        }
+                    )
+                    TextButton(onClick = { confirmLegacyDelete = true }) {
+                        Text(androidx.compose.ui.res.stringResource(R.string.legacy_delete))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::claimLegacyData) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.legacy_claim))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissLegacyPrompt) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.legacy_not_now))
+                }
+            }
+        )
+    }
+    if (confirmLegacyDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmLegacyDelete = false },
+            title = { Text(androidx.compose.ui.res.stringResource(R.string.legacy_delete_title)) },
+            text = { Text(androidx.compose.ui.res.stringResource(R.string.legacy_delete_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLegacyDelete = false
+                    viewModel.discardLegacyData()
+                }) { Text(androidx.compose.ui.res.stringResource(R.string.legacy_delete_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmLegacyDelete = false }) {
+                    Text(androidx.compose.ui.res.stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    // One-time notices: a too-short session (toast) or a recovered session (dialog).
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(notice) {
+        if (notice is SessionNotice.TooShort) {
+            android.widget.Toast.makeText(
+                context, context.getString(R.string.session_too_short), android.widget.Toast.LENGTH_SHORT
+            ).show()
+            viewModel.dismissNotice()
+        }
+    }
+    (notice as? SessionNotice.Interrupted)?.let { interrupted ->
+        val minutes = interrupted.seconds / 60
+        AlertDialog(
+            onDismissRequest = viewModel::dismissNotice,
+            title = { Text(context.getString(R.string.notice_interrupted_title)) },
+            text = {
+                Text(
+                    context.getString(
+                        when (interrupted.reason) {
+                            InterruptReason.REBOOT        -> R.string.notice_interrupted_reboot
+                            InterruptReason.PROCESS_DEATH -> R.string.notice_interrupted_process
+                            InterruptReason.CAP           -> R.string.notice_interrupted_cap
+                        },
+                        minutes
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = viewModel::dismissNotice) {
+                    Text(context.getString(R.string.notice_ok))
+                }
+            }
+        )
+    }
 
     Column(
         modifier = modifier
@@ -667,4 +760,10 @@ private fun StatCard(
             )
         }
     }
+}
+
+private fun formatLegacyDuration(seconds: Int): String {
+    val hours = seconds / 3600
+    val minutes = (seconds % 3600) / 60
+    return if (hours > 0) "${hours} h ${minutes} min" else "${minutes} min"
 }

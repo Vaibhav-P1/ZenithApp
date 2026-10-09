@@ -1,6 +1,8 @@
 package com.example.zenith.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,7 +22,14 @@ import androidx.room.PrimaryKey
 //   • Default values — Kotlin lets columns have sensible defaults
 // ─────────────────────────────────────────────────────────────────────────────
 
-@Entity(tableName = "study_sessions")
+@Entity(
+    tableName = "study_sessions",
+    indices = [
+        // One row per (session, day segment). A null clientSessionId (legacy rows) never conflicts.
+        Index(value = ["clientSessionId", "segmentIndex"], unique = true),
+        Index(value = ["ownerUid", "date"])
+    ]
+)
 data class StudySession(
 
     @PrimaryKey(autoGenerate = true)
@@ -44,5 +53,27 @@ data class StudySession(
 
     // Date string in "yyyy-MM-dd" format for easy daily grouping
     // e.g. "2024-01-15"
-    val date: String
+    val date: String,
+
+    // Firebase UID that owns this session. Empty = legacy/unassigned: not shown to any
+    // account until the user explicitly claims it.
+    @ColumnInfo(defaultValue = "''")
+    val ownerUid: String = "",
+
+    // Client-generated id shared by every day-segment of one logical session.
+    // Null for sessions recorded before schema v4.
+    val clientSessionId: String? = null,
+
+    // 0-based index of this day segment within the logical session.
+    @ColumnInfo(defaultValue = "0")
+    val segmentIndex: Int = 0,
+
+    // IANA zone used to compute day boundaries for this session ("" for legacy rows).
+    @ColumnInfo(defaultValue = "''")
+    val zoneId: String = "",
+
+    // True when recovery ended the session (reboot, process death past the grace window,
+    // or the safety cap) rather than the user.
+    @ColumnInfo(defaultValue = "0")
+    val interrupted: Boolean = false
 )

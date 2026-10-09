@@ -21,6 +21,10 @@ googleIdentity     = "1.1.1"
 litertSupportApi = "1.4.2"
 foundationVersion = "1.11.4"
 material3 = "1.4.0"
+junit = "4.13.2"
+coroutinesTest = "1.9.0"
+testRunner = "1.6.1"
+testExtJunit = "1.2.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -75,6 +79,13 @@ androidx-foundation = { group = "androidx.compose.foundation", name = "foundatio
 litert-support-api = { group = "com.google.ai.edge.litert", name = "litert-support-api", version.ref = "litertSupportApi" }
 foundation = { group = "androidx.compose.foundation", name = "foundation", version.ref = "foundationVersion" }
 material3 = { group = "androidx.compose.material3", name = "material3", version.ref = "material3" }
+
+# Test
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "testRunner" }
+androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "testExtJunit" }
+androidx-room-testing = { group = "androidx.room", name = "room-testing", version.ref = "room" }
+kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
