@@ -69,6 +69,76 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+// Migration from version 3 to 4 — account ownership, session segments, durable timer state.
+// study_sessions is purely additive: existing rows become "unassigned" (ownerUid = '').
+// categories is rebuilt so name uniqueness is per owner instead of global; every existing
+// category stays shared (ownerUid = ''). No rows are deleted.
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE study_sessions ADD COLUMN ownerUid TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE study_sessions ADD COLUMN clientSessionId TEXT")
+        database.execSQL("ALTER TABLE study_sessions ADD COLUMN segmentIndex INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE study_sessions ADD COLUMN zoneId TEXT NOT NULL DEFAULT ''")
+        database.execSQL("ALTER TABLE study_sessions ADD COLUMN interrupted INTEGER NOT NULL DEFAULT 0")
+        database.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_study_sessions_clientSessionId_segmentIndex " +
+                "ON study_sessions (clientSessionId, segmentIndex)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_study_sessions_ownerUid_date ON study_sessions (ownerUid, date)"
+        )
+
+        database.execSQL(
+            "CREATE TABLE categories_new (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "name TEXT NOT NULL, isDefault INTEGER NOT NULL, createdAt INTEGER NOT NULL, " +
+                "ownerUid TEXT NOT NULL DEFAULT '')"
+        )
+        database.execSQL(
+            "INSERT INTO categories_new (id, name, isDefault, createdAt, ownerUid) " +
+                "SELECT id, name, isDefault, createdAt, '' FROM categories"
+        )
+        database.execSQL("DROP TABLE categories")
+        database.execSQL("ALTER TABLE categories_new RENAME TO categories")
+        database.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS index_categories_ownerUid_name ON categories (ownerUid, name)"
+        )
+
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS active_session (" +
+                "id INTEGER NOT NULL, clientSessionId TEXT NOT NULL, ownerUid TEXT NOT NULL, " +
+                "category TEXT NOT NULL, state TEXT NOT NULL, zoneId TEXT NOT NULL, " +
+                "startWallMs INTEGER NOT NULL, accumulatedActiveMs INTEGER NOT NULL, " +
+                "lastResumeElapsedRealtimeMs INTEGER NOT NULL, lastResumeWallMs INTEGER NOT NULL, " +
+                "bootCount INTEGER NOT NULL, lastHeartbeatWallMs INTEGER NOT NULL, " +
+                "updatedAt INTEGER NOT NULL, PRIMARY KEY(id))"
+        )
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS active_interval (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, clientSessionId TEXT NOT NULL, " +
+                "startWallMs INTEGER NOT NULL, endWallMs INTEGER NOT NULL)"
+        )
+        database.execSQL(
+            "CREATE INDEX IF NOT EXISTS index_active_interval_clientSessionId ON active_interval (clientSessionId)"
+        )
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS sync_state (" +
+                "ownerUid TEXT NOT NULL, dirty INTEGER NOT NULL, lastSyncedAt INTEGER NOT NULL, " +
+                "lastError TEXT, PRIMARY KEY(ownerUid))"
+        )
+    }
+}
+
+// Migration from version 4 to 5 — leaderboard sync bookkeeping. Purely additive: three new
+// columns on sync_state, every existing row keeps its values and gets the defaults.
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE sync_state ADD COLUMN cloudOffsetSeconds INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE sync_state ADD COLUMN baselineKnown INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE sync_state ADD COLUMN allowDecrease INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 // Default categories seeded on first launch
 val DEFAULT_CATEGORIES = listOf(
     "DSA",
@@ -94,7 +164,7 @@ object DatabaseModule {
             AppDatabase::class.java,
             "zenith_database"
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)   // ← handles existing installs
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)   // ← handles existing installs
             .build()
     }
 

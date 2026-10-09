@@ -2,15 +2,20 @@ package com.example.zenith
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -21,6 +26,7 @@ import com.example.zenith.ui.screens.auth.LoginScreen
 import com.example.zenith.ui.screens.home.FocusScreen
 import com.example.zenith.ui.screens.splash.SplashScreen
 import com.example.zenith.ui.theme.ZenithBlack
+import com.example.zenith.ui.theme.ZenithPlatinum
 import com.example.zenith.ui.theme.ZenithTheme
 import com.example.zenith.viewmodel.AuthState
 import com.example.zenith.viewmodel.AuthViewModel
@@ -44,7 +50,11 @@ class MainActivity : ComponentActivity() {
                 val currentBackStack by navController.currentBackStackEntryAsState()
                 val currentRoute = currentBackStack?.destination?.route
 
-                var isFocusModeActive by remember { mutableStateOf(false) }
+                var isFocusModeActive by rememberSaveable { mutableStateOf(false) }
+                val isSigningIn by authViewModel.isSigningIn.collectAsStateWithLifecycle()
+
+                // Back leaves Focus mode instead of closing the app
+                BackHandler(enabled = isFocusModeActive) { isFocusModeActive = false }
 
                 Box(
                     modifier = Modifier
@@ -56,17 +66,25 @@ class MainActivity : ComponentActivity() {
                     } else {
                         when (authState) {
                             is AuthState.Loading -> {
+                                // Waiting to learn whether someone is signed in (app start only)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .background(ZenithBlack)
-                                )
+                                        .background(ZenithBlack),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(
+                                        color       = ZenithPlatinum,
+                                        strokeWidth = 1.5.dp,
+                                        modifier    = Modifier.size(32.dp)
+                                    )
+                                }
                             }
                             is AuthState.LoggedOut,
                             is AuthState.Error -> {
                                 LoginScreen(
                                     authViewModel = authViewModel,
-                                    isLoading = authState is AuthState.Loading,
+                                    isLoading = isSigningIn,
                                     error = (authState as? AuthState.Error)?.message
                                 )
                             }

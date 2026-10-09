@@ -1,0 +1,120 @@
+rules_version = '2';
+
+// Zenith Firestore rules.
+//
+// IMPORTANT: these are guard rails, NOT tamper-proofing. The leaderboard totals are computed and
+// written by the app, so a modified client can still claim any value these rules allow (the per
+// period ceilings below). Only a trusted server that sees the sessions could prevent that, and
+// that needs a paid Firebase plan. What the rules DO give: owner-only writes, a fixed document
+// shape (so no e-mail or other personal data can be stored), per-period ceilings, growth limited
+// by elapsed server time, and protection against accidental decreases.
+//
+// NOT DEPLOYED. Deploying these to production needs separate, explicit approval.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // ── leaderboard/{periodKey}/entries/{uid} ──────────────────────────
+    // periodKey: 2026-10-09 (daily), 2026-W41 (weekly), 2026-10 (monthly), allTime
+    match /leaderboard/{periodKey}/entries/{uid} {
+
+      // The public board: any signed-in user may read it.
+      allow read: if signedIn();
+
+      allow create: if validEntry(uid, periodKey);
+
+      allow update: if validEntry(uid, periodKey)
+                    && growthWithinElapsedTime()
+                    && decreaseIsIntended();
+
+      // Only the owner can delete, and only their own entry (account deletion).
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // users/{uid}: the app no longer writes this collection (it used to hold the e-mail address).
+    // The owner may still read and delete an old document; nobody can create or change one.
+    match /users/{uid} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if false;
+    }
+
+    // Everything else is closed.
+
+    // ── helpers ────────────────────────────────────────────────────────
+
+    function validEntry(uid, periodKey) {
+      let d = request.resource.data;
+      return signedIn()
+        && request.auth.uid == uid
+        && d.keys().hasOnly(['userId', 'displayName', 'photoInitial', 'totalSeconds', 'periodType',
+                             'periodKey', 'schemaVersion', 'allowDecrease', 'updatedAt', 'expireAt'])
+        && d.keys().hasAll(['userId', 'displayName', 'photoInitial', 'totalSeconds', 'periodType',
+                            'periodKey', 'schemaVersion', 'allowDecrease', 'updatedAt'])
+        && d.userId == uid
+        && d.periodKey == periodKey
+        && d.displayName is string && d.displayName.size() >= 1 && d.displayName.size() <= 40
+        && d.photoInitial is string && d.photoInitial.size() >= 1 && d.photoInitial.size() <= 2
+        && d.schemaVersion == 2
+        && d.allowDecrease is bool
+        && d.updatedAt == request.time
+        && d.totalSeconds is int && d.totalSeconds >= 0
+        && d.periodType in ['DAILY', 'WEEKLY', 'MONTHLY', 'ALL_TIME']
+        && keyFitsPeriod(d.periodType, periodKey)
+        && withinCeiling(d.periodType, d.totalSeconds)
+        && validExpiry(d);
+    }
+
+    function keyFitsPeriod(periodType, key) {
+      return (periodType == 'ALL_TIME' && key == 'allTime')
+        || (periodType == 'DAILY' && key.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && yearNearNow(key))
+        || (periodType == 'WEEKLY' && key.matches('^[0-9]{4}-W[0-9]{2}$') && yearNearNow(key))
+        || (periodType == 'MONTHLY' && key.matches('^[0-9]{4}-[0-9]{2}$') && yearNearNow(key));
+    }
+
+    // A key's year must be within one year of the server time (stops junk documents for far-off years).
+    function yearNearNow(key) {
+      let y = int(key[0:4]);
+      return y >= request.time.year() - 1 && y <= request.time.year() + 1;
+    }
+
+    // Seconds that fit in a period. All-time cannot exceed the time elapsed since 2026-01-01 UTC
+    // (1767225600000 ms); multiplication avoids integer-division surprises in rules.
+    function withinCeiling(periodType, seconds) {
+      return (periodType == 'DAILY' && seconds <= 86400)
+        || (periodType == 'WEEKLY' && seconds <= 604800)
+        || (periodType == 'MONTHLY' && seconds <= 2678400)
+        || (periodType == 'ALL_TIME' && seconds * 1000 <= request.time.toMillis() - 1767225600000);
+    }
+
+    // expireAt is optional metadata (the project is on the free plan, where TTL is unavailable).
+    // If present it must be a future time within 400 days, and all-time entries never expire.
+    function validExpiry(d) {
+      return !('expireAt' in d.keys())
+        || (d.periodType != 'ALL_TIME'
+            && d.expireAt is timestamp
+            && d.expireAt > request.time
+            && d.expireAt < request.time + duration.value(400, 'd'));
+    }
+
+    // A total may grow by at most the server time elapsed since the stored write plus 12 h (one
+    // long session finished offline). Documents written before schema 2 stored updatedAt as a
+    // plain number, so they have no time base and are exempt from this one check.
+    function growthWithinElapsedTime() {
+      let old = resource.data;
+      let d = request.resource.data;
+      return !(old.get('updatedAt', null) is timestamp)
+        || (d.totalSeconds - old.get('totalSeconds', 0)) * 1000
+             <= (request.time.toMillis() - old.updatedAt.toMillis()) + 43200000;
+    }
+
+    // A total never goes down unless the app says so (edit, delete, recalculate). The flag is an
+    // accident guard, not security: a modified client can set it.
+    function decreaseIsIntended() {
+      return request.resource.data.totalSeconds >= resource.data.get('totalSeconds', 0)
+        || request.resource.data.allowDecrease == true;
+    }
+  }
+}

@@ -3,34 +3,162 @@ package com.example.zenith.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.zenith.data.local.entity.ActiveSession
 import com.example.zenith.data.local.entity.Category
-import com.example.zenith.data.remote.FirestoreRepository
+import com.example.zenith.data.repository.ActiveSessionRepository
 import com.example.zenith.data.repository.AddCategoryResult
+import com.example.zenith.data.repository.CurrentOwner
+import com.example.zenith.data.repository.LegacyData
+import com.example.zenith.data.repository.SessionCompleter
 import com.example.zenith.data.repository.StudyRepository
+import com.example.zenith.domain.sync.SyncScheduler
+import com.example.zenith.domain.time.TimeSource
+import com.example.zenith.domain.timer.Clocks
+import com.example.zenith.domain.timer.InterruptReason
+import com.example.zenith.domain.timer.RecoveryDecision
+import com.example.zenith.domain.timer.SessionEvent
+import com.example.zenith.domain.timer.SessionEvents
+import com.example.zenith.domain.timer.TimerRecovery
+import com.example.zenith.domain.timer.Trigger
 import com.example.zenith.service.StudyTimerService
 import com.example.zenith.ui.components.TimerState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// What the Home screen should tell the user once.
+sealed class SessionNotice {
+    data class TooShort(val seconds: Int) : SessionNotice()
+    data class Interrupted(val seconds: Int, val reason: InterruptReason) : SessionNotice()
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // HomeViewModel — owns UI state for the Home screen
-// Delegates background timer state to StudyTimerService (Single Source of Truth)
+// The running session is persisted in Room (ActiveSessionRepository); the service only
+// drives it. Timer state here is derived from that row, so it is correct after process death.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repository: StudyRepository,
-    private val firestoreRepository: FirestoreRepository,
+    private val syncScheduler: SyncScheduler,
+    private val sessions: ActiveSessionRepository,
+    private val completer: SessionCompleter,
+    private val currentOwner: CurrentOwner,
+    private val time: TimeSource,
+    sessionEvents: SessionEvents,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
-    // ── Timer state — directly observes StudyTimerService single source of truth ──
-    val timerState: StateFlow<TimerState> = StudyTimerService.timerState
-    val totalSeconds: StateFlow<Int> = StudyTimerService.totalSeconds
-    val selectedCategory: StateFlow<String> = StudyTimerService.selectedCategory
+    private val activeSession: Flow<ActiveSession?> = sessions.observe()
+
+    // ── Timer state — derived from the persisted active session ─────────────
+    val timerState: StateFlow<TimerState> = activeSession
+        .map { s ->
+            when (s?.state) {
+                ActiveSession.STATE_RUNNING -> TimerState.RUNNING
+                ActiveSession.STATE_PAUSED  -> TimerState.PAUSED
+                else                        -> TimerState.IDLE
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TimerState.IDLE)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val totalSeconds: StateFlow<Int> = activeSession
+        .flatMapLatest { s ->
+            when {
+                s == null -> flowOf(0)
+                s.state == ActiveSession.STATE_RUNNING -> flow {
+                    while (true) {
+                        emit((sessions.elapsedMs(s) / 1000).toInt())
+                        delay(1000)
+                    }
+                }
+                else -> flowOf((sessions.elapsedMs(s) / 1000).toInt())
+            }
+        }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val selectedCategory: StateFlow<String> =
+        combine(activeSession, StudyTimerService.selectedCategory) { active, chosen ->
+            active?.category ?: chosen
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), StudyTimerService.selectedCategory.value)
+
+    // ── Legacy sessions from before accounts existed (explicit one-time claim) ──
+    val legacyData: StateFlow<LegacyData> = repository.legacyData()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LegacyData(0, 0, 0))
+
+    // "Not now" hides the prompt until the app process restarts; the data stays untouched.
+    private val promptDismissed = MutableStateFlow(false)
+    val showLegacyPrompt: StateFlow<Boolean> =
+        combine(legacyData, promptDismissed, currentOwner.uid) { legacy, dismissed, uid ->
+            uid != null && !legacy.isEmpty && !dismissed
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun dismissLegacyPrompt() { promptDismissed.value = true }
+
+    fun claimLegacyData() {
+        viewModelScope.launch {
+            repository.claimLegacyData()
+            syncScheduler.requestSync()
+        }
+    }
+
+    fun discardLegacyData() {
+        viewModelScope.launch { repository.discardLegacyData() }
+    }
+
+    // ── One-time notices (too-short session, recovered session) ─────────────
+    private val _notice = MutableStateFlow<SessionNotice?>(null)
+    val notice: StateFlow<SessionNotice?> = _notice.asStateFlow()
+
+    fun dismissNotice() {
+        _notice.value = null
+    }
+
+    init {
+        viewModelScope.launch {
+            sessionEvents.events.collect { event ->
+                when (event) {
+                    is SessionEvent.TooShort    -> _notice.value = SessionNotice.TooShort(event.seconds)
+                    is SessionEvent.Interrupted -> _notice.value = SessionNotice.Interrupted(event.seconds, event.reason)
+                    is SessionEvent.Saved       -> Unit
+                }
+            }
+        }
+        // Runs for every account that signs in while this ViewModel lives (it is activity-scoped,
+        // so it survives sign-out / sign-in): seed that account's categories and recover its timer.
+        viewModelScope.launch {
+            currentOwner.uid.filterNotNull().distinctUntilChanged().collect { uid ->
+                repository.seedDefaultCategories()
+                keepSelectedCategoryValid()
+                recoverOnAppOpen(uid)
+            }
+        }
+    }
+
+    // A session may have been left behind by a killed process or a reboot. Follow the same
+    // policy as the service (TimerRecovery); reopening the app never silently discards time.
+    private suspend fun recoverOnAppOpen(uid: String) {
+        // A session left by another account is saved for that account and never shown to this one.
+        sessions.finalizeIfOwnedByOther(uid)
+        val session = sessions.current()
+        val clocks = Clocks(time.wallMs(), time.elapsedRealtimeMs(), time.bootCount())
+        when (val decision = TimerRecovery.decide(session, clocks, Trigger.APP_OPEN, StudyTimerService.isAlive)) {
+            RecoveryDecision.Resume -> if (session != null && !StudyTimerService.isAlive) {
+                context.startForegroundService(
+                    StudyTimerService.startIntent(context, session.category, session.ownerUid)
+                )
+            }
+            is RecoveryDecision.FinalizeAt -> completer.finalizeAt(decision)
+            RecoveryDecision.LeaveForUser, RecoveryDecision.NoActiveSession -> Unit
+        }
+    }
 
     // ── Stats from database ───────────────────────────────────────────────
     val todaySeconds: StateFlow<Int> = repository.getTodaySeconds()
@@ -48,8 +176,7 @@ class HomeViewModel @Inject constructor(
         )
 
     // Streak — derived from all study dates
-    val currentStreak: StateFlow<Int> = repository.getAllStudyDates()
-        .map { dates -> repository.calculateStreak(dates) }
+    val currentStreak: StateFlow<Int> = repository.currentStreak()
         .stateIn(
             scope        = viewModelScope,
             started      = SharingStarted.WhileSubscribed(5000),
@@ -59,8 +186,9 @@ class HomeViewModel @Inject constructor(
     // ── Timer controls — send Intents to StudyTimerService ─────────────────
 
     fun onStart() {
+        val uid = currentOwner.currentUid() ?: return
         context.startForegroundService(
-            StudyTimerService.startIntent(context, selectedCategory.value)
+            StudyTimerService.startIntent(context, selectedCategory.value, uid)
         )
     }
 
@@ -77,7 +205,8 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onCategorySelect(category: String) {
-        StudyTimerService.setCategory(category)
+        // The category of a running or paused session cannot be changed.
+        if (timerState.value == TimerState.IDLE) StudyTimerService.setCategory(category)
     }
 
     // ── Categories ────────────────────────────────────────────────────────
@@ -88,9 +217,12 @@ class HomeViewModel @Inject constructor(
             initialValue = emptyList()
         )
 
-    init {
-        viewModelScope.launch {
-            repository.seedDefaultCategories()
+    // The idle selection is shared state; make sure it names one of THIS account's categories.
+    private suspend fun keepSelectedCategoryValid() {
+        if (timerState.value != TimerState.IDLE) return
+        val names = repository.getAllCategories().first().map { it.name }
+        if (StudyTimerService.selectedCategory.value !in names) {
+            StudyTimerService.setCategory(names.firstOrNull() ?: "")
         }
     }
 

@@ -24,8 +24,7 @@ class AchievementsViewModel @Inject constructor(
 ) : ViewModel() {
 
     // Streak data
-    val currentStreak: StateFlow<Int> = repository.getAllStudyDates()
-        .map { dates -> repository.calculateStreak(dates) }
+    val currentStreak: StateFlow<Int> = repository.currentStreak()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val longestStreak: StateFlow<Int> = repository.getAllStudyDates()
@@ -35,7 +34,7 @@ class AchievementsViewModel @Inject constructor(
     // Achievements — combine 3 flows into one computation
     val achievements: StateFlow<List<Achievement>> = combine(
         repository.getTotalSecondsAllTime(),
-        repository.getAllStudyDates().map { calculateStreak(it) },
+        repository.currentStreak(),
         repository.getTodayCategoryBreakdown()
     ) { totalSeconds, streak, categoryTotals ->
         checkAchievements.execute(
@@ -49,9 +48,6 @@ class AchievementsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     // ── Streak helpers ────────────────────────────────────────────────────
-
-    private fun calculateStreak(dates: List<String>): Int =
-        repository.calculateStreak(dates)
 
     private fun calculateLongestStreak(dates: List<String>): Int {
         if (dates.isEmpty()) return 0

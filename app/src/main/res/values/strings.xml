@@ -1,3 +1,40 @@
 <resources>
     <string name="app_name">Zenith</string>
+
+    <string name="timer_paused_title">Study session paused</string>
+    <string name="timer_paused_tap_to_resume">Android stopped the timer in the background. Tap to resume.</string>
+
+    <string name="session_ended_title">Study session saved</string>
+    <string name="session_ended_cap">Your session reached the 12 hour limit. %1$d min were saved.</string>
+    <string name="session_ended_reboot">Your device restarted. %1$d min were saved.</string>
+    <string name="session_ended_interrupted">Your session was interrupted. %1$d min were saved.</string>
+
+    <string name="session_too_short">Session too short to save (under 10 seconds).</string>
+    <string name="notice_interrupted_title">Session recovered</string>
+    <string name="notice_interrupted_reboot">Your device restarted during a session. %1$d min were saved up to the last check.</string>
+    <string name="notice_interrupted_process">Zenith was stopped while a session was running. %1$d min were saved up to the last check.</string>
+    <string name="notice_interrupted_cap">Your session reached the 12 hour limit and was ended. %1$d min were saved.</string>
+    <string name="notice_ok">OK</string>
+
+    <string name="action_cancel">Cancel</string>
+
+    <string name="sign_out_running_title">Session in progress</string>
+    <string name="sign_out_running_message">Your study session will be stopped and saved to your account before you sign out.</string>
+    <string name="sign_out_stop_and_sign_out">Stop and sign out</string>
+    <string name="sign_out_failed_title">Could not sign out</string>
+    <string name="sign_out_failed_message">Your running session could not be stopped. You are still signed in. Please stop the session and try again.</string>
+
+    <string name="legacy_title">Add your earlier sessions?</string>
+    <string name="legacy_message">Zenith found %1$d study sessions (%2$s) recorded before accounts existed. They do not belong to any account yet. Add them to this account only if they are yours.</string>
+    <string name="legacy_message_categories_only">Zenith found %1$d custom categories created before accounts existed. They do not belong to any account yet. Add them to this account only if they are yours.</string>
+    <string name="legacy_claim">Add to my account</string>
+    <string name="legacy_not_now">Not now</string>
+    <string name="legacy_delete">Delete them</string>
+    <string name="legacy_delete_title">Delete earlier sessions?</string>
+    <string name="legacy_delete_message">This permanently deletes the earlier sessions and categories. It cannot be undone.</string>
+    <string name="legacy_delete_confirm">Delete permanently</string>
+
+    <string name="leaderboard_error_title">Could not load the leaderboard</string>
+    <string name="leaderboard_error_message">Check your connection and try again.</string>
+    <string name="action_retry">Retry</string>
 </resources>

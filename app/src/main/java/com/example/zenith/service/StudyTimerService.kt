@@ -17,30 +17,51 @@ import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import com.example.zenith.MainActivity
 import com.example.zenith.R
-import com.example.zenith.data.remote.FirestoreRepository
-import com.example.zenith.data.repository.StudyRepository
-import com.example.zenith.ui.components.TimerState
+import com.example.zenith.data.local.entity.ActiveSession
+import com.example.zenith.data.repository.ActiveSessionRepository
+import com.example.zenith.data.repository.FinalizeResult
+import com.example.zenith.data.repository.SessionCompleter
+import com.example.zenith.domain.time.TimeSource
+import com.example.zenith.domain.timer.Clocks
+import com.example.zenith.domain.timer.InterruptReason
+import com.example.zenith.domain.timer.RecoveryDecision
+import com.example.zenith.domain.timer.TimerRecovery
+import com.example.zenith.domain.timer.Trigger
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.*
+import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import javax.inject.Inject
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 // ─────────────────────────────────────────────────────────────────────────────
-// StudyTimerService — Foreground service with Android 14 FGS type support
+// StudyTimerService — foreground service that keeps a study session alive.
+//
+// The session itself lives in Room (ActiveSessionRepository), not in this class, so it
+// survives process death. This service only:
+//   • starts/pauses/resumes/stops the persisted session on request,
+//   • writes a heartbeat every 30 s and enforces the 12 h cap,
+//   • shows the notification (system chronometer; re-posted only on state changes),
+//   • recovers after the system restarts it (null intent) following TimerRecovery.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @AndroidEntryPoint
 class StudyTimerService : Service() {
 
-    @Inject lateinit var repository: StudyRepository
-    @Inject lateinit var firestoreRepository: FirestoreRepository
+    @Inject lateinit var sessions: ActiveSessionRepository
+    @Inject lateinit var completer: SessionCompleter
+    @Inject lateinit var time: TimeSource
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private var timerJob: Job? = null
-    private var sessionStartTime: Long = 0L
+    private var heartbeatJob: Job? = null
 
     companion object {
         const val ACTION_START    = "ACTION_START"
@@ -49,86 +70,124 @@ class StudyTimerService : Service() {
         const val ACTION_RESUME   = "ACTION_RESUME"
 
         const val EXTRA_CATEGORY  = "EXTRA_CATEGORY"
-        const val EXTRA_SECONDS   = "EXTRA_SECONDS"
+        const val EXTRA_OWNER     = "EXTRA_OWNER"
 
         const val CHANNEL_ID      = "zenith_timer_channel"
         const val NOTIFICATION_ID = 1001
+        private const val EVENT_NOTIFICATION_ID = 1002
 
-        // ── Single Source of Truth for Timer State ─────────────────────────
-        private val _timerState = MutableStateFlow(TimerState.IDLE)
-        val timerState: StateFlow<TimerState> = _timerState.asStateFlow()
+        // True while a service instance exists in this process. Recovery uses it to tell
+        // "the service never died" apart from "the process was killed".
+        @Volatile
+        var isAlive: Boolean = false
+            private set
 
-        private val _totalSeconds = MutableStateFlow(0)
-        val totalSeconds: StateFlow<Int> = _totalSeconds.asStateFlow()
-
+        // Category chosen on the Home screen while no session is active.
         private val _selectedCategory = MutableStateFlow("DSA")
         val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
 
         fun setCategory(category: String) {
-            if (_timerState.value == TimerState.IDLE) {
-                _selectedCategory.value = category
-            }
+            _selectedCategory.value = category
         }
 
-        fun startIntent(context: Context, category: String): Intent =
+        fun startIntent(context: Context, category: String, ownerUid: String): Intent =
             Intent(context, StudyTimerService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_CATEGORY, category)
+                putExtra(EXTRA_OWNER, ownerUid)
             }
 
         fun stopIntent(context: Context): Intent =
-            Intent(context, StudyTimerService::class.java).apply {
-                action = ACTION_STOP
-            }
+            Intent(context, StudyTimerService::class.java).apply { action = ACTION_STOP }
 
         fun pauseIntent(context: Context): Intent =
-            Intent(context, StudyTimerService::class.java).apply {
-                action = ACTION_PAUSE
-            }
+            Intent(context, StudyTimerService::class.java).apply { action = ACTION_PAUSE }
 
         fun resumeIntent(context: Context): Intent =
-            Intent(context, StudyTimerService::class.java).apply {
-                action = ACTION_RESUME
-            }
+            Intent(context, StudyTimerService::class.java).apply { action = ACTION_RESUME }
     }
 
     override fun onCreate() {
         super.onCreate()
+        isAlive = true
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> {
-                val cat = intent.getStringExtra(EXTRA_CATEGORY) ?: _selectedCategory.value
-                _selectedCategory.value = cat
-                if (sessionStartTime == 0L) {
-                    sessionStartTime = System.currentTimeMillis()
+            ACTION_START  -> handleStart(intent)
+            ACTION_PAUSE  -> serviceScope.launch {
+                heartbeatJob?.cancel()
+                sessions.pause()
+                refreshNotification()
+            }
+            ACTION_RESUME -> serviceScope.launch {
+                if (sessions.resume() != null) {
+                    refreshNotification()
+                    startHeartbeat()
                 }
-                _timerState.value = TimerState.RUNNING
-                
-                val notification = buildNotification()
-                startForegroundSafely(notification)
-                startTicking()
             }
-            ACTION_PAUSE -> {
-                _timerState.value = TimerState.PAUSED
-                timerJob?.cancel()
-                updateNotification()
+            ACTION_STOP   -> serviceScope.launch {
+                heartbeatJob?.cancel()
+                completer.stop()
+                endService()
             }
-            ACTION_RESUME -> {
-                _timerState.value = TimerState.RUNNING
-                startTicking()
-            }
-            ACTION_STOP -> {
-                stopTimerAndSaveSession()
-            }
+            // A null intent means the system restarted the service after killing it.
+            else          -> handleRestart()
         }
         return START_STICKY
     }
 
-    private fun startForegroundSafely(notification: Notification) {
-        try {
+    // The session row must exist and startForeground must be called within a few seconds of
+    // startForegroundService(), so these two entry points read Room synchronously. The row is
+    // tiny and the read takes milliseconds.
+    private fun handleStart(intent: Intent) {
+        val owner = intent.getStringExtra(EXTRA_OWNER).orEmpty()
+        val category = intent.getStringExtra(EXTRA_CATEGORY) ?: _selectedCategory.value
+        val session = runBlocking(Dispatchers.IO) { sessions.start(owner, category) }
+        startForegroundSafely(buildNotification(session))
+        if (session.state == ActiveSession.STATE_RUNNING) startHeartbeat()
+    }
+
+    private fun handleRestart() {
+        val session = runBlocking(Dispatchers.IO) { sessions.current() }
+        val decision = TimerRecovery.decide(session, clocks(), Trigger.SERVICE_RESTART, serviceAlive = false)
+        Log.i("Zenith", "Service restart recovery: ${decision.javaClass.simpleName}")
+
+        when (decision) {
+            RecoveryDecision.Resume -> {
+                val resumed = checkNotNull(session)
+                if (startForegroundSafely(buildNotification(resumed))) {
+                    if (resumed.state == ActiveSession.STATE_RUNNING) startHeartbeat()
+                } else {
+                    parkWithoutForeground()
+                }
+            }
+            is RecoveryDecision.FinalizeAt -> serviceScope.launch {
+                val result = completer.finalizeAt(decision)
+                announceEnded(decision.reason, result)
+                endService()
+            }
+            // Nothing running, or too stale for an automatic restart: leave the data alone.
+            RecoveryDecision.LeaveForUser, RecoveryDecision.NoActiveSession -> stopSelf()
+        }
+    }
+
+    // The system refused to let us run in the foreground (Android 12+ background limits).
+    // Never pretend the timer is protected: pause it and ask the user to resume.
+    private fun parkWithoutForeground() {
+        serviceScope.launch {
+            sessions.pause()
+            postEventNotification(
+                getString(R.string.timer_paused_title),
+                getString(R.string.timer_paused_tap_to_resume)
+            )
+            endService(removeForegroundNotification = false)
+        }
+    }
+
+    private fun startForegroundSafely(notification: Notification): Boolean {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -139,107 +198,101 @@ class StudyTimerService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+            true
         } catch (e: Exception) {
-            Log.e("Zenith", "startForeground failed: ${e.message}", e)
-            try {
-                startForeground(NOTIFICATION_ID, notification)
-            } catch (fallbackEx: Exception) {
-                Log.e("Zenith", "Fallback startForeground failed: ${fallbackEx.message}", fallbackEx)
-            }
+            Log.e("Zenith", "startForeground failed: ${e.javaClass.simpleName}")
+            false
         }
     }
 
-    private fun startTicking() {
-        timerJob?.cancel()
-        timerJob = serviceScope.launch {
-            while (_timerState.value == TimerState.RUNNING) {
-                delay(1000L)
-                _totalSeconds.value++
-                updateNotification()
-            }
-        }
-    }
+    // Writes a heartbeat every 30 s and ends the session at the 12 h cap.
+    private fun startHeartbeat() {
+        heartbeatJob?.cancel()
+        heartbeatJob = serviceScope.launch {
+            while (isActive) {
+                delay(TimerRecovery.HEARTBEAT_MS)
+                val s = sessions.current() ?: break
+                if (s.state != ActiveSession.STATE_RUNNING) break
 
-    private fun stopTimerAndSaveSession() {
-        timerJob?.cancel()
-
-        val duration = _totalSeconds.value
-        val cat = _selectedCategory.value
-        val start = sessionStartTime
-        val end = System.currentTimeMillis()
-
-        serviceScope.launch {
-            if (duration >= 10) {
-                try {
-                    repository.saveSession(
-                        category        = cat,
-                        durationSeconds = duration,
-                        startTime       = if (start > 0) start else end - (duration * 1000L),
-                        endTime         = end
+                if (sessions.elapsedMs(s) >= TimerRecovery.MAX_ACTIVE_MS) {
+                    val cap = RecoveryDecision.FinalizeAt(
+                        s.lastResumeWallMs + (TimerRecovery.MAX_ACTIVE_MS - s.accumulatedActiveMs),
+                        InterruptReason.CAP
                     )
-
-                    val todaySeconds = repository.getTodaySeconds().first()
-                    val weekSeconds  = repository.getWeekSeconds().first()
-                    val monthSeconds = repository.getMonthSeconds().first()
-                    val allTime      = repository.getTotalSecondsAllTime().first()
-
-                    firestoreRepository.syncUserToLeaderboard(
-                        todaySeconds   = todaySeconds,
-                        weekSeconds    = weekSeconds,
-                        monthSeconds   = monthSeconds,
-                        allTimeSeconds = allTime
-                    )
-                } catch (e: Exception) {
-                    Log.e("Zenith", "Failed to save session on stop: ${e.message}", e)
+                    val result = completer.finalizeAt(cap)
+                    announceEnded(cap.reason, result)
+                    endService()
+                    break
                 }
+                sessions.heartbeat()
             }
-
-            _timerState.value   = TimerState.IDLE
-            _totalSeconds.value = 0
-            sessionStartTime    = 0L
-
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
         }
     }
 
-    private fun updateNotification() {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, buildNotification())
+    private fun endService(removeForegroundNotification: Boolean = true) {
+        heartbeatJob?.cancel()
+        stopForeground(
+            if (removeForegroundNotification) STOP_FOREGROUND_REMOVE else STOP_FOREGROUND_DETACH
+        )
+        stopSelf()
     }
 
-    private fun buildNotification(): Notification {
-        val openAppIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+    private fun clocks() = Clocks(time.wallMs(), time.elapsedRealtimeMs(), time.bootCount())
+
+    // ── Notifications ───────────────────────────────────────────────────────
+
+    private suspend fun refreshNotification() {
+        val session = sessions.current() ?: return
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(session))
+    }
+
+    private fun announceEnded(reason: InterruptReason, result: FinalizeResult) {
+        val saved = result as? FinalizeResult.Saved ?: return
+        val minutes = saved.totalSeconds / 60
+        val text = when (reason) {
+            InterruptReason.CAP -> getString(R.string.session_ended_cap, minutes)
+            InterruptReason.REBOOT -> getString(R.string.session_ended_reboot, minutes)
+            InterruptReason.PROCESS_DEATH -> getString(R.string.session_ended_interrupted, minutes)
         }
-        val openAppPending = PendingIntent.getActivity(
-            this, 0, openAppIntent,
+        postEventNotification(getString(R.string.session_ended_title), text)
+    }
+
+    private fun postEventNotification(title: String, text: String) {
+        val openApp = PendingIntent.getActivity(
+            this, 3, Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openApp)
+            .setAutoCancel(true)
+            .setSilent(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(EVENT_NOTIFICATION_ID, notification)
+    }
 
+    private fun buildNotification(session: ActiveSession): Notification {
+        val openAppPending = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val stopPending = PendingIntent.getService(
             this, 1, stopIntent(this),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val isRunning = _timerState.value == TimerState.RUNNING
+        val isRunning = session.state == ActiveSession.STATE_RUNNING
+        val pauseResumePending = PendingIntent.getService(
+            this, 2, if (isRunning) pauseIntent(this) else resumeIntent(this),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
 
-        val pauseResumePending = if (isRunning) {
-            PendingIntent.getService(
-                this, 2, pauseIntent(this),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        } else {
-            PendingIntent.getService(
-                this, 2, resumeIntent(this),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-        }
+        val elapsedMs = sessions.elapsedMs(session)
+        val categoryName = session.category
 
-        val timeText = formatSeconds(_totalSeconds.value)
-        val categoryName = _selectedCategory.value
-
-        // Load Zenith Logo Bitmap
         val logoBitmap: Bitmap? = try {
             BitmapFactory.decodeResource(resources, R.drawable.ic_zenith_logo_white)
         } catch (e: Exception) {
@@ -249,24 +302,22 @@ class StudyTimerService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (isRunning) "ZENITH • Focus Session" else "ZENITH • Session Paused")
-            .setContentText("$timeText  •  Category: $categoryName")
+            .setContentText("Category: $categoryName")
             .setContentIntent(openAppPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .setShowWhen(false)
+            .setUsesChronometer(isRunning)
+            .setWhen(time.wallMs() - elapsedMs)
+            .setShowWhen(isRunning)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(
-                0,
-                if (isRunning) "Pause" else "Resume",
-                pauseResumePending
-            )
+            .addAction(0, if (isRunning) "Pause" else "Resume", pauseResumePending)
             .addAction(0, "Stop", stopPending)
 
-        // Try applying custom RemoteViews card safely with fallback
         try {
             val customView = RemoteViews(packageName, R.layout.notification_custom_timer).apply {
-                setTextViewText(R.id.tvTimer, timeText)
+                // The system draws the running time; no per-second notify() is needed.
+                setChronometer(R.id.tvTimer, time.elapsedRealtimeMs() - elapsedMs, null, isRunning)
                 setTextViewText(R.id.tvCategory, "Category: $categoryName")
                 setTextViewText(R.id.btnPauseResume, if (isRunning) "Pause" else "Resume")
                 setOnClickPendingIntent(R.id.btnPauseResume, pauseResumePending)
@@ -275,13 +326,10 @@ class StudyTimerService : Service() {
             builder.setCustomContentView(customView)
             builder.setCustomBigContentView(customView)
         } catch (e: Exception) {
-            Log.w("Zenith", "Could not apply custom RemoteViews: ${e.message}")
+            Log.w("Zenith", "Could not apply custom RemoteViews: ${e.javaClass.simpleName}")
         }
 
-        if (logoBitmap != null) {
-            builder.setLargeIcon(logoBitmap)
-        }
-
+        if (logoBitmap != null) builder.setLargeIcon(logoBitmap)
         return builder.build()
     }
 
@@ -294,20 +342,13 @@ class StudyTimerService : Service() {
             description = "Shows active study session"
             setShowBadge(false)
         }
-        getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(channel)
-    }
-
-    private fun formatSeconds(seconds: Int): String {
-        val h = seconds / 3600
-        val m = (seconds % 3600) / 60
-        val s = seconds % 60
-        return "%02d:%02d:%02d".format(h, m, s)
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        timerJob?.cancel()
+        isAlive = false
+        heartbeatJob?.cancel()
         serviceScope.cancel()
     }
 

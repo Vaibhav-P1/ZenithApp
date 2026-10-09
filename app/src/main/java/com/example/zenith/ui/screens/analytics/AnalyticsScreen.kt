@@ -42,6 +42,7 @@ private enum class AnalyticsTab { DAILY, WEEKLY, MONTHLY }
 fun AnalyticsScreen(
     viewModel: AnalyticsViewModel = hiltViewModel()
 ) {
+    val today                by viewModel.today.collectAsStateWithLifecycle()
     val todaySeconds         by viewModel.todaySeconds.collectAsStateWithLifecycle()
     val categoryBreakdown    by viewModel.todayCategoryBreakdown.collectAsStateWithLifecycle()
     val todaySessions        by viewModel.todaySessions.collectAsStateWithLifecycle()
@@ -114,6 +115,7 @@ fun AnalyticsScreen(
                 dateDetailMap  = dateDetailMap
             )
             AnalyticsTab.MONTHLY -> MonthlyTab(
+                today              = today,
                 heatmapData        = monthlyHeatmap,
                 monthlyActiveDays  = monthlyActiveDays,
                 monthlyTotalSeconds = monthlyTotalSeconds,
@@ -338,6 +340,7 @@ private fun WeeklyTab(
 
 @Composable
 private fun MonthlyTab(
+    today: java.time.LocalDate,
     heatmapData: Map<String, Int>,
     monthlyActiveDays: Int,
     monthlyTotalSeconds: Int,
@@ -375,6 +378,7 @@ private fun MonthlyTab(
         ) {
             MonthlyHeatmap(
                 data        = heatmapData,
+                today       = today,
                 onDaySelect = { dateStr, _ ->
                     selectedDateStr = dateStr
                 }

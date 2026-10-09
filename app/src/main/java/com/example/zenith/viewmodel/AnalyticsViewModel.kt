@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.zenith.data.local.dao.CategoryTotal
 import com.example.zenith.data.local.entity.StudySession
 import com.example.zenith.data.repository.StudyRepository
+import com.example.zenith.domain.time.PeriodKeys
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import java.time.LocalDate
@@ -22,6 +23,10 @@ class AnalyticsViewModel @Inject constructor(
 
     private val dateFormatter  = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     private val monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
+
+    // The current local date; follows midnight so the week/month views roll over by themselves.
+    val today: StateFlow<LocalDate> = repository.today
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LocalDate.now())
 
     // ── Daily ─────────────────────────────────────────────────────────────
 
@@ -41,8 +46,10 @@ class AnalyticsViewModel @Inject constructor(
 
     // ── Weekly ────────────────────────────────────────────────────────────
 
-    val weeklyData: StateFlow<List<DayData>> = repository.getAllSessions()
-        .map { sessions -> buildWeeklyData(sessions) }
+    val weeklyData: StateFlow<List<DayData>> =
+        combine(repository.getAllSessions(), repository.today) { sessions, today ->
+            buildWeeklyData(sessions, today)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val weekSeconds: StateFlow<Int> = repository.getWeekSeconds()
@@ -55,8 +62,10 @@ class AnalyticsViewModel @Inject constructor(
 
     // ── Monthly ───────────────────────────────────────────────────────────
 
-    val monthlyHeatmap: StateFlow<Map<String, Int>> = repository.getAllSessions()
-        .map { sessions -> buildMonthlyHeatmap(sessions) }
+    val monthlyHeatmap: StateFlow<Map<String, Int>> =
+        combine(repository.getAllSessions(), repository.today) { sessions, today ->
+            buildMonthlyHeatmap(sessions, today)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     val monthlyActiveDaysCount: StateFlow<Int> = monthlyHeatmap.map { heatmap ->
@@ -78,9 +87,8 @@ class AnalyticsViewModel @Inject constructor(
 
     // ── Builders ──────────────────────────────────────────────────────────
 
-    private fun buildWeeklyData(sessions: List<StudySession>): List<DayData> {
-        val today  = LocalDate.now()
-        val monday = today.minusDays(today.dayOfWeek.value.toLong() - 1)
+    private fun buildWeeklyData(sessions: List<StudySession>, today: LocalDate): List<DayData> {
+        val monday = PeriodKeys.weekStart(today)
 
         return (0..6).map { offset ->
             val date      = monday.plusDays(offset.toLong())
@@ -99,8 +107,8 @@ class AnalyticsViewModel @Inject constructor(
         }
     }
 
-    private fun buildMonthlyHeatmap(sessions: List<StudySession>): Map<String, Int> {
-        val currentMonth = LocalDate.now().format(monthFormatter)
+    private fun buildMonthlyHeatmap(sessions: List<StudySession>, today: LocalDate): Map<String, Int> {
+        val currentMonth = today.format(monthFormatter)
         return sessions
             .filter { it.date.startsWith(currentMonth) }
             .groupBy { it.date }

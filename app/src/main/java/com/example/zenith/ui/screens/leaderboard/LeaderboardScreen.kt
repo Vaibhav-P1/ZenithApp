@@ -43,6 +43,7 @@ fun LeaderboardScreen(
     val selectedPeriod by viewModel.selectedPeriod.collectAsStateWithLifecycle()
     val entries        by viewModel.leaderboardEntries.collectAsStateWithLifecycle()
     val isLoading      by viewModel.isLoading.collectAsStateWithLifecycle()
+    val loadError      by viewModel.loadError.collectAsStateWithLifecycle()
 
     val myEntry = entries.firstOrNull { it.isCurrentUser }
 
@@ -96,6 +97,34 @@ fun LeaderboardScreen(
                         strokeWidth = 1.5.dp,
                         modifier    = Modifier.size(32.dp)
                     )
+                }
+            }
+
+            // The board could not be loaded: say so and offer a retry (never show it as "empty")
+            loadError -> {
+                Box(
+                    modifier         = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text     = androidx.compose.ui.res.stringResource(com.example.zenith.R.string.leaderboard_error_title),
+                            fontSize = 16.sp,
+                            color    = ZenithSilver
+                        )
+                        Text(
+                            text     = androidx.compose.ui.res.stringResource(com.example.zenith.R.string.leaderboard_error_message),
+                            fontSize = 13.sp,
+                            color    = ZenithMuted,
+                            modifier = Modifier.padding(top = 6.dp)
+                        )
+                        androidx.compose.material3.TextButton(
+                            onClick  = viewModel::retry,
+                            modifier = Modifier.padding(top = 12.dp)
+                        ) {
+                            Text(androidx.compose.ui.res.stringResource(com.example.zenith.R.string.action_retry))
+                        }
+                    }
                 }
             }
 

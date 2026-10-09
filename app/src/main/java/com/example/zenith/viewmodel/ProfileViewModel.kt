@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.zenith.data.local.dao.CategoryTotal
 import com.example.zenith.data.local.entity.StudySession
 import com.example.zenith.data.repository.StudyRepository
+import com.example.zenith.domain.time.PeriodKeys
+import com.example.zenith.domain.time.StreakCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import java.time.LocalDate
@@ -35,8 +37,7 @@ class ProfileViewModel @Inject constructor(
     val monthSeconds: StateFlow<Int> = repository.getMonthSeconds()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val currentStreak: StateFlow<Int> = repository.getAllStudyDates()
-        .map { dates -> repository.calculateStreak(dates) }
+    val currentStreak: StateFlow<Int> = repository.currentStreak()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val longestStreak: StateFlow<Int> = repository.getAllStudyDates()
@@ -53,13 +54,17 @@ class ProfileViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Weekly category breakdown
-    val weekCategoryBreakdown: StateFlow<List<CategoryTotal>> = repository.getAllSessions()
-        .map { sessions -> filterAndAggregateForWeek(sessions) }
+    val weekCategoryBreakdown: StateFlow<List<CategoryTotal>> =
+        combine(repository.getAllSessions(), repository.today) { sessions, today ->
+            filterAndAggregateForWeek(sessions, today)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Monthly category breakdown
-    val monthCategoryBreakdown: StateFlow<List<CategoryTotal>> = repository.getAllSessions()
-        .map { sessions -> filterAndAggregateForMonth(sessions) }
+    val monthCategoryBreakdown: StateFlow<List<CategoryTotal>> =
+        combine(repository.getAllSessions(), repository.today) { sessions, today ->
+            filterAndAggregateForMonth(sessions, today)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val totalSessions: StateFlow<Int> = repository.getAllSessions()
@@ -82,9 +87,8 @@ class ProfileViewModel @Inject constructor(
             .sortedByDescending { it.total }
     }
 
-    private fun filterAndAggregateForWeek(sessions: List<StudySession>): List<CategoryTotal> {
-        val today = LocalDate.now()
-        val monday = today.minusDays(today.dayOfWeek.value.toLong() - 1)
+    private fun filterAndAggregateForWeek(sessions: List<StudySession>, today: LocalDate): List<CategoryTotal> {
+        val monday = PeriodKeys.weekStart(today)
         val mondayStr = monday.format(dateFormatter)
         val todayStr = today.format(dateFormatter)
 
@@ -95,8 +99,8 @@ class ProfileViewModel @Inject constructor(
             .sortedByDescending { it.total }
     }
 
-    private fun filterAndAggregateForMonth(sessions: List<StudySession>): List<CategoryTotal> {
-        val currentMonthStr = LocalDate.now().format(monthFormatter)
+    private fun filterAndAggregateForMonth(sessions: List<StudySession>, today: LocalDate): List<CategoryTotal> {
+        val currentMonthStr = today.format(monthFormatter)
         return sessions
             .filter { it.date.startsWith(currentMonthStr) }
             .groupBy { it.category }
@@ -104,19 +108,6 @@ class ProfileViewModel @Inject constructor(
             .sortedByDescending { it.total }
     }
 
-    private fun calculateLongestStreak(dates: List<String>): Int {
-        if (dates.isEmpty()) return 0
-        val sorted = dates
-            .map { LocalDate.parse(it, dateFormatter) }
-            .sorted()
-
-        var longest = 1
-        var current = 1
-
-        for (i in 1 until sorted.size) {
-            current = if (sorted[i] == sorted[i - 1].plusDays(1)) current + 1 else 1
-            if (current > longest) longest = current
-        }
-        return longest
-    }
+    private fun calculateLongestStreak(dates: List<String>): Int =
+        StreakCalculator.longest(dates.map { LocalDate.parse(it, dateFormatter) })
 }

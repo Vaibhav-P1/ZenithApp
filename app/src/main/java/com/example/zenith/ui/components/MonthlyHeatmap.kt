@@ -24,11 +24,11 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun MonthlyHeatmap(
     data: Map<String, Int>,         // date string → seconds
+    today: LocalDate = LocalDate.now(),   // the month shown; pass the live date so it rolls over
     modifier: Modifier = Modifier,
     onDaySelect: (dateStr: String, seconds: Int) -> Unit = { _, _ -> }
 ) {
     val dateFormatter  = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-    val today          = LocalDate.now()
     val yearMonth      = YearMonth.of(today.year, today.month)
     val daysInMonth    = yearMonth.lengthOfMonth()
 
