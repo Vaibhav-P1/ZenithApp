@@ -75,5 +75,10 @@ data class StudySession(
     // True when recovery ended the session (reboot, process death past the grace window,
     // or the safety cap) rather than the user.
     @ColumnInfo(defaultValue = "0")
-    val interrupted: Boolean = false
+    val interrupted: Boolean = false,
+
+    // Wall-clock time the user deleted this session, or null while it is live. Deleted rows stay
+    // in the table (so a delete can be undone and a replayed finalize cannot bring them back) but
+    // are excluded from every total, streak and list.
+    val deletedAt: Long? = null
 )

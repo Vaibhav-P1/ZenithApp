@@ -85,6 +85,11 @@ class StudyRepository @Inject constructor(
 
     fun getAllStudyDates(): Flow<List<String>> = scoped { sessionDao.getAllStudyDates(it) }
 
+    /** Seconds studied on each day that has live sessions. */
+    fun getDailyTotals(): Flow<Map<LocalDate, Int>> =
+        scoped { sessionDao.getDailyTotals(it) }
+            .map { rows -> rows.associate { LocalDate.parse(it.date, dateFormatter) to it.total } }
+
     fun getAllSessions(): Flow<List<StudySession>> = scoped { sessionDao.getAllSessions(it) }
 
     fun getTotalSecondsAllTime(): Flow<Int> = scoped { sessionDao.getTotalSecondsAllTime(it) }
@@ -106,6 +111,81 @@ class StudyRepository @Inject constructor(
             studyDates.map { LocalDate.parse(it, dateFormatter) },
             currentDate.now()
         )
+
+    // ── History: delete, restore, edit ──────────────────────────────────────
+    // A row passed in only says WHICH logical session; ownership always comes from CurrentOwner,
+    // so one account can never change another's sessions. Delete is a soft delete (undoable).
+    // Totals can drop, so a delete asks the next sync to be allowed to lower the cloud values.
+
+    /** Soft-deletes every segment of [session]'s logical session. False if nothing was deleted. */
+    suspend fun deleteSession(session: StudySession): Boolean {
+        val uid = owner.currentUid() ?: return false
+        return db.withTransaction {
+            val now = System.currentTimeMillis()
+            val changed = session.clientSessionId
+                ?.let { sessionDao.softDeleteByClientSession(uid, it, now) }
+                ?: sessionDao.softDeleteById(uid, session.id, now)
+            if (changed > 0) {
+                ensureSyncState(uid)
+                db.syncStateDao.requestDecrease(uid)
+            }
+            changed > 0
+        }
+    }
+
+    /** Undoes [deleteSession]. False if nothing was restored. */
+    suspend fun restoreSession(session: StudySession): Boolean {
+        val uid = owner.currentUid() ?: return false
+        return db.withTransaction {
+            val changed = session.clientSessionId
+                ?.let { sessionDao.restoreByClientSession(uid, it) }
+                ?: sessionDao.restoreById(uid, session.id)
+            if (changed > 0) {
+                ensureSyncState(uid)
+                db.syncStateDao.markDirty(uid)
+            }
+            changed > 0
+        }
+    }
+
+    /** Moves every segment of [session]'s logical session to [category]. Totals are unchanged. */
+    suspend fun updateCategory(session: StudySession, category: String): EditResult {
+        val uid = owner.currentUid() ?: return EditResult.NotFound
+        val name = category.trim()
+        if (name.isEmpty() || name.length > MAX_CATEGORY_LENGTH) return EditResult.Invalid
+        return db.withTransaction {
+            val changed = session.clientSessionId
+                ?.let { sessionDao.updateCategoryByClientSession(uid, it, name) }
+                ?: sessionDao.updateCategoryById(uid, session.id, name)
+            if (changed == 0) return@withTransaction EditResult.NotFound
+            ensureSyncState(uid)
+            db.syncStateDao.markDirty(uid)
+            EditResult.Success
+        }
+    }
+
+    /** Sets (or clears, with "") the note on every segment. Notes stay on this device. */
+    suspend fun updateNote(session: StudySession, note: String): EditResult {
+        val uid = owner.currentUid() ?: return EditResult.NotFound
+        val text = note.trim()
+        if (text.length > MAX_NOTE_LENGTH) return EditResult.Invalid
+        val changed = session.clientSessionId
+            ?.let { sessionDao.updateNoteByClientSession(uid, it, text) }
+            ?: sessionDao.updateNoteById(uid, session.id, text)
+        return if (changed > 0) EditResult.Success else EditResult.NotFound
+    }
+
+    /** Same as [updateNote], for a session just saved (known only by its client session id). */
+    suspend fun updateNote(clientSessionId: String, note: String): EditResult {
+        val uid = owner.currentUid() ?: return EditResult.NotFound
+        val text = note.trim()
+        if (text.length > MAX_NOTE_LENGTH) return EditResult.Invalid
+        return if (sessionDao.updateNoteByClientSession(uid, clientSessionId, text) > 0) EditResult.Success
+        else EditResult.NotFound
+    }
+
+    private suspend fun ensureSyncState(uid: String) =
+        db.syncStateDao.insertIfAbsent(SyncState(uid, dirty = false, lastSyncedAt = 0L, lastError = null))
 
     // ── Category methods ──────────────────────────────────────────────────
 
@@ -187,6 +267,8 @@ class StudyRepository @Inject constructor(
     }
 
     companion object {
+        const val MAX_NOTE_LENGTH = 500
+        const val MAX_CATEGORY_LENGTH = 20
         private const val SIGNED_OUT = "\u0000signed-out"
     }
 }
@@ -196,6 +278,8 @@ data class LegacyData(val sessions: Int, val seconds: Int, val customCategories:
 }
 
 data class LegacyOutcome(val sessions: Int, val categories: Int)
+
+enum class EditResult { Success, Invalid, NotFound }
 
 // Result type for adding a category — cleaner than throwing exceptions
 sealed class AddCategoryResult {

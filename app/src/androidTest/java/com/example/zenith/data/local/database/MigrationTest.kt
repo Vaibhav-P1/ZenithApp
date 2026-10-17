@@ -169,7 +169,7 @@ class MigrationTest {
         createV3WithData()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val room = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
         try {
             runBlocking {
@@ -215,6 +215,38 @@ class MigrationTest {
         }
         db.query("SELECT COUNT(*), SUM(durationSeconds) FROM study_sessions").use {
             it.moveToFirst(); assertEquals(1, it.getInt(0)); assertEquals(600, it.getInt(1))
+        }
+    }
+
+    @Test
+    fun migration5to6_addsDeletedAtKeepsSessionsAndCreatesGoalsTable() {
+        helper.createDatabase(dbName, 5).use { db ->
+            db.execSQL(
+                "INSERT INTO study_sessions (category, durationSeconds, startTime, endTime, note, date, ownerUid, segmentIndex, zoneId, interrupted) " +
+                    "VALUES ('DSA', 600, 1, 2, 'kept', '2026-10-01', 'alice', 0, 'UTC', 0)"
+            )
+        }
+        val db = helper.runMigrationsAndValidate(dbName, 6, true, MIGRATION_5_6)
+
+        db.query("SELECT category, durationSeconds, note, ownerUid, deletedAt FROM study_sessions").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("DSA", c.getString(0)); assertEquals(600, c.getInt(1))
+            assertEquals("kept", c.getString(2)); assertEquals("alice", c.getString(3))
+            assertTrue("existing sessions must not be treated as deleted", c.isNull(4))
+        }
+        db.execSQL("INSERT INTO daily_goals (ownerUid, minutes) VALUES ('alice', 90)")
+        db.query("SELECT minutes FROM daily_goals WHERE ownerUid = 'alice'").use {
+            it.moveToFirst(); assertEquals(90, it.getInt(0))
+        }
+    }
+
+    @Test
+    fun migrationChain3to6_keepsLegacySessionsAndCategories() {
+        createV3WithData()
+        val db = helper.runMigrationsAndValidate(dbName, 6, true, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+        db.query("SELECT COUNT(*), SUM(durationSeconds) FROM study_sessions WHERE deletedAt IS NULL").use {
+            it.moveToFirst(); assertEquals(2, it.getInt(0)); assertEquals(1800, it.getInt(1))
         }
     }
 

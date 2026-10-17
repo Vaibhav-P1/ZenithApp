@@ -50,6 +50,11 @@ sealed class Screen(
     )
 }
 
+// Not a bottom-nav tab: opened from Profile.
+object HistoryRoute {
+    const val ROUTE = "history"
+}
+
 // All bottom nav items in order — used to build the nav bar
 val bottomNavScreens = listOf(
     Screen.Home,

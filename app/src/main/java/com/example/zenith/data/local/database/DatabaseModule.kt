@@ -139,6 +139,19 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+// Migration from version 5 to 6 — session history and daily goals. Purely additive: study_sessions
+// gains a nullable deletedAt (null = live, so every existing session stays visible) and a new
+// daily_goals table is created. No rows are changed or deleted.
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE study_sessions ADD COLUMN deletedAt INTEGER")
+        database.execSQL(
+            "CREATE TABLE IF NOT EXISTS daily_goals (" +
+                "ownerUid TEXT NOT NULL, minutes INTEGER NOT NULL, PRIMARY KEY(ownerUid))"
+        )
+    }
+}
+
 // Default categories seeded on first launch
 val DEFAULT_CATEGORIES = listOf(
     "DSA",
@@ -164,7 +177,7 @@ object DatabaseModule {
             AppDatabase::class.java,
             "zenith_database"
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)   // ← handles existing installs
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)   // ← handles existing installs
             .build()
     }
 

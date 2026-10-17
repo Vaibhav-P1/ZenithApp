@@ -36,7 +36,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.zenith.R
 import com.example.zenith.data.local.entity.Category
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.example.zenith.ui.components.AddCategorySheet
+import com.example.zenith.ui.components.NoteSheet
 import com.example.zenith.ui.components.TimerAura
 import com.example.zenith.ui.components.TimerDisplay
 import com.example.zenith.ui.components.TimerState
@@ -75,6 +78,7 @@ fun HomeScreen(
     val todaySeconds     by viewModel.todaySeconds.collectAsStateWithLifecycle()
     val weekSeconds      by viewModel.weekSeconds.collectAsStateWithLifecycle()
     val currentStreak    by viewModel.currentStreak.collectAsStateWithLifecycle()
+    val goalProgress     by viewModel.goalProgress.collectAsStateWithLifecycle()
 
     var showAddSheet     by remember { mutableStateOf(false) }
     var categoryToDelete by remember { mutableStateOf<Category?>(null) }
@@ -169,6 +173,19 @@ fun HomeScreen(
                     Text(context.getString(R.string.notice_ok))
                 }
             }
+        )
+    }
+
+    // Optional note right after a session is saved. The session is already stored; skipping is fine.
+    val pendingNote by viewModel.pendingNote.collectAsStateWithLifecycle()
+    pendingNote?.let { pending ->
+        NoteSheet(
+            title = context.getString(R.string.note_after_title, pending.seconds / 60),
+            hint = context.getString(R.string.note_hint),
+            confirmLabel = context.getString(R.string.note_save),
+            dismissLabel = context.getString(R.string.note_skip),
+            onConfirm = viewModel::saveNote,
+            onDismiss = viewModel::skipNote
         )
     }
 
@@ -294,7 +311,11 @@ fun HomeScreen(
                 onDeleteRequest  = { categoryToDelete = it }
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            GoalStrip(progress = goalProgress)
+
+            Spacer(modifier = Modifier.height(14.dp))
 
             QuickStats(
                 todaySeconds  = todaySeconds,
@@ -680,6 +701,46 @@ private fun DeleteCategoryDialog(
             }
         }
     )
+}
+
+// A slim ring plus text for today versus the goal. Reads as one item to screen readers.
+@Composable
+private fun GoalStrip(progress: com.example.zenith.domain.goals.GoalProgress) {
+    val studiedMin = progress.studiedSeconds / 60
+    val goalMin = progress.goalSeconds / 60
+    val description = androidx.compose.ui.res.stringResource(
+        if (progress.isMet) R.string.goal_strip_a11y_met else R.string.goal_strip_a11y, studiedMin, goalMin
+    )
+    val ringColor = if (progress.isMet) ZenithEmerald else ZenithAmber
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = description },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp)) {
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+            drawArc(color = ZenithBorderMid, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
+            drawArc(color = ringColor, startAngle = -90f, sweepAngle = 360f * progress.fraction, useCenter = false, style = stroke)
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = androidx.compose.ui.res.stringResource(
+                if (progress.isMet) R.string.goal_strip_met else R.string.goal_strip_progress,
+                if (progress.isMet) goalMin else studiedMin,
+                goalMin
+            ),
+            fontSize = 13.sp,
+            color = if (progress.isMet) ZenithEmerald else ZenithSilver
+        )
+    }
 }
 
 @Composable

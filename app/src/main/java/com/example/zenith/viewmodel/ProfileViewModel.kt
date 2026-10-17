@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.zenith.data.local.dao.CategoryTotal
 import com.example.zenith.data.local.entity.StudySession
+import com.example.zenith.data.repository.GoalRepository
 import com.example.zenith.data.repository.StudyRepository
+import com.example.zenith.domain.goals.DailyGoalLimits
+import kotlinx.coroutines.launch
 import com.example.zenith.domain.time.PeriodKeys
 import com.example.zenith.domain.time.StreakCalculator
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -19,11 +22,19 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
-    private val repository: StudyRepository
+    private val repository: StudyRepository,
+    private val goalRepository: GoalRepository
 ) : ViewModel() {
 
     private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
     private val monthFormatter = DateTimeFormatter.ofPattern("yyyy-MM")
+
+    val goalMinutes: StateFlow<Int> = goalRepository.goalMinutes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyGoalLimits.DEFAULT_MINUTES)
+
+    fun changeGoal(deltaMinutes: Int) {
+        viewModelScope.launch { goalRepository.setGoalMinutes(goalMinutes.value + deltaMinutes) }
+    }
 
     val totalSeconds: StateFlow<Int> = repository.getTotalSecondsAllTime()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)

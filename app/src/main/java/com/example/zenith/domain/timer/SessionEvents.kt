@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 // What the user should be told about a finished session.
 sealed class SessionEvent {
     data class TooShort(val seconds: Int) : SessionEvent()
-    data class Saved(val seconds: Int) : SessionEvent()
+    data class Saved(val seconds: Int, val clientSessionId: String) : SessionEvent()
     data class Interrupted(val seconds: Int, val reason: InterruptReason) : SessionEvent()
 }
 

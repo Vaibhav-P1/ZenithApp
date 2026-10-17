@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import com.example.zenith.ui.components.TimerState
 import com.example.zenith.ui.screens.achievements.AchievementsScreen
 import com.example.zenith.ui.screens.analytics.AnalyticsScreen
+import com.example.zenith.ui.screens.history.HistoryScreen
 import com.example.zenith.ui.screens.home.HomeScreen
 import com.example.zenith.ui.screens.leaderboard.LeaderboardScreen
 import com.example.zenith.ui.screens.profile.ProfileScreen
@@ -36,7 +37,10 @@ fun ZenithNavGraph(
 //            AchievementsScreen()       // ← Achievements on the trophy tab
 //        }
         composable(route = Screen.Profile.route) {
-            ProfileScreen()
+            ProfileScreen(onNavigateToHistory = { navController.navigate(HistoryRoute.ROUTE) })
+        }
+        composable(route = HistoryRoute.ROUTE) {
+            HistoryScreen(onBack = { navController.popBackStack() })
         }
     }
 }

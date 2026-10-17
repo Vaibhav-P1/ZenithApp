@@ -8,9 +8,12 @@ import com.example.zenith.data.local.entity.Category
 import com.example.zenith.data.repository.ActiveSessionRepository
 import com.example.zenith.data.repository.AddCategoryResult
 import com.example.zenith.data.repository.CurrentOwner
+import com.example.zenith.data.repository.GoalRepository
 import com.example.zenith.data.repository.LegacyData
 import com.example.zenith.data.repository.SessionCompleter
 import com.example.zenith.data.repository.StudyRepository
+import com.example.zenith.domain.goals.DailyGoalLimits
+import com.example.zenith.domain.goals.GoalProgress
 import com.example.zenith.domain.sync.SyncScheduler
 import com.example.zenith.domain.time.TimeSource
 import com.example.zenith.domain.timer.Clocks
@@ -36,6 +39,9 @@ sealed class SessionNotice {
     data class Interrupted(val seconds: Int, val reason: InterruptReason) : SessionNotice()
 }
 
+// A session that was just saved and may get an optional note (skippable, never blocks Stop).
+data class PendingNote(val clientSessionId: String, val seconds: Int)
+
 // ─────────────────────────────────────────────────────────────────────────────
 // HomeViewModel — owns UI state for the Home screen
 // The running session is persisted in Room (ActiveSessionRepository); the service only
@@ -48,6 +54,7 @@ class HomeViewModel @Inject constructor(
     private val syncScheduler: SyncScheduler,
     private val sessions: ActiveSessionRepository,
     private val completer: SessionCompleter,
+    goalRepository: GoalRepository,
     private val currentOwner: CurrentOwner,
     private val time: TimeSource,
     sessionEvents: SessionEvents,
@@ -121,13 +128,29 @@ class HomeViewModel @Inject constructor(
         _notice.value = null
     }
 
+    // ── Optional note for the session that was just saved ───────────────────
+    private val _pendingNote = MutableStateFlow<PendingNote?>(null)
+    val pendingNote: StateFlow<PendingNote?> = _pendingNote.asStateFlow()
+
+    /** Attaches [text] to the just-saved session (blank is skipped) and closes the prompt. */
+    fun saveNote(text: String) {
+        val pending = _pendingNote.value ?: return
+        _pendingNote.value = null
+        if (text.isBlank()) return
+        viewModelScope.launch { repository.updateNote(pending.clientSessionId, text) }
+    }
+
+    fun skipNote() {
+        _pendingNote.value = null
+    }
+
     init {
         viewModelScope.launch {
             sessionEvents.events.collect { event ->
                 when (event) {
                     is SessionEvent.TooShort    -> _notice.value = SessionNotice.TooShort(event.seconds)
                     is SessionEvent.Interrupted -> _notice.value = SessionNotice.Interrupted(event.seconds, event.reason)
-                    is SessionEvent.Saved       -> Unit
+                    is SessionEvent.Saved       -> _pendingNote.value = PendingNote(event.clientSessionId, event.seconds)
                 }
             }
         }
@@ -135,6 +158,7 @@ class HomeViewModel @Inject constructor(
         // so it survives sign-out / sign-in): seed that account's categories and recover its timer.
         viewModelScope.launch {
             currentOwner.uid.filterNotNull().distinctUntilChanged().collect { uid ->
+                _pendingNote.value = null   // a note prompt belongs to the account that saved it
                 repository.seedDefaultCategories()
                 keepSelectedCategoryValid()
                 recoverOnAppOpen(uid)
@@ -173,6 +197,14 @@ class HomeViewModel @Inject constructor(
             scope        = viewModelScope,
             started      = SharingStarted.WhileSubscribed(5000),
             initialValue = 0
+        )
+
+    // Progress toward the account daily goal
+    val goalProgress: StateFlow<GoalProgress> = goalRepository.todayProgress()
+        .stateIn(
+            scope        = viewModelScope,
+            started      = SharingStarted.WhileSubscribed(5000),
+            initialValue = GoalProgress(DailyGoalLimits.DEFAULT_MINUTES * 60, 0)
         )
 
     // Streak — derived from all study dates
