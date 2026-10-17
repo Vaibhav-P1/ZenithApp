@@ -108,6 +108,15 @@ fun AchievementsScreen(
             }
         )
 
+        Spacer(modifier = Modifier.height(24.dp))
+
+        AchievementSection(
+            title        = "Daily goal",
+            achievements = achievements.filter {
+                it.category == AchievementCategory.GOAL
+            }
+        )
+
         Spacer(modifier = Modifier.height(32.dp))
     }
 }

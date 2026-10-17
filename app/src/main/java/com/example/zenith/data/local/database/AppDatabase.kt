@@ -5,6 +5,8 @@ import androidx.room.RoomDatabase
 import com.example.zenith.data.local.dao.ActiveSessionDao
 import com.example.zenith.data.local.dao.CategoryDao
 import com.example.zenith.data.local.dao.SyncStateDao
+import com.example.zenith.data.local.dao.DailyGoalDao
+import com.example.zenith.data.local.entity.DailyGoal
 import com.example.zenith.data.local.entity.ActiveInterval
 import com.example.zenith.data.local.entity.ActiveSession
 import com.example.zenith.data.local.entity.Category
@@ -36,9 +38,10 @@ import com.example.zenith.data.local.entity.StudySession
         Category::class,
         ActiveSession::class,
         ActiveInterval::class,
-        SyncState::class
+        SyncState::class,
+        DailyGoal::class
     ],
-    version   = 5,
+    version   = 6,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,4 +49,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract val categoryDao: CategoryDao
     abstract val activeSessionDao: ActiveSessionDao
     abstract val syncStateDao: SyncStateDao
+    abstract val dailyGoalDao: DailyGoalDao
 }

@@ -2,6 +2,7 @@ package com.example.zenith.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.zenith.data.repository.GoalRepository
 import com.example.zenith.data.repository.StudyRepository
 import com.example.zenith.domain.model.Achievement
 import com.example.zenith.domain.usecase.CheckAchievementsUseCase
@@ -20,6 +21,7 @@ import javax.inject.Inject
 @HiltViewModel
 class AchievementsViewModel @Inject constructor(
     private val repository: StudyRepository,
+    goalRepository: GoalRepository,
     private val checkAchievements: CheckAchievementsUseCase
 ) : ViewModel() {
 
@@ -31,16 +33,18 @@ class AchievementsViewModel @Inject constructor(
         .map { dates -> calculateLongestStreak(dates) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    // Achievements — combine 3 flows into one computation
+    // Achievements — combine the flows into one computation
     val achievements: StateFlow<List<Achievement>> = combine(
         repository.getTotalSecondsAllTime(),
         repository.currentStreak(),
-        repository.getTodayCategoryBreakdown()
-    ) { totalSeconds, streak, categoryTotals ->
+        repository.getTodayCategoryBreakdown(),
+        goalRepository.goalStreak()
+    ) { totalSeconds, streak, categoryTotals, goalStreak ->
         checkAchievements.execute(
             totalSeconds   = totalSeconds,
             currentStreak  = streak,
-            categoryTotals = categoryTotals
+            categoryTotals = categoryTotals,
+            goalStreak     = goalStreak
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 

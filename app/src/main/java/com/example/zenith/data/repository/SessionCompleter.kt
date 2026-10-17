@@ -23,7 +23,7 @@ class SessionCompleter @Inject constructor(
         val result = sessions.finalize()
         when (result) {
             is FinalizeResult.Saved -> {
-                events.emit(SessionEvent.Saved(result.totalSeconds))
+                events.emit(SessionEvent.Saved(result.totalSeconds, result.segments.first().clientSessionId!!))
                 requestSync()
             }
             is FinalizeResult.TooShort -> events.emit(SessionEvent.TooShort(result.totalSeconds))

@@ -27,28 +27,53 @@ interface StudySessionDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSegmentsIgnoringDuplicates(sessions: List<StudySession>)
 
-    // Delete one of an account's sessions by id
-    @Query("DELETE FROM study_sessions WHERE id = :sessionId AND ownerUid = :ownerUid")
-    suspend fun deleteSession(ownerUid: String, sessionId: Int)
+    // ── Soft delete / restore / edit ──────────────────────────────────────
+    // A logical session is every row sharing a clientSessionId; rows without one (recorded before
+    // schema v4) are addressed by id. All of these are scoped to the owner and return the number
+    // of rows changed, so 0 means "not yours / not found / already in that state".
+
+    @Query("UPDATE study_sessions SET deletedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
+    suspend fun softDeleteByClientSession(ownerUid: String, clientSessionId: String, nowMs: Long): Int
+
+    @Query("UPDATE study_sessions SET deletedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
+    suspend fun softDeleteById(ownerUid: String, id: Int, nowMs: Long): Int
+
+    @Query("UPDATE study_sessions SET deletedAt = NULL WHERE ownerUid = :ownerUid AND deletedAt IS NOT NULL AND clientSessionId = :clientSessionId")
+    suspend fun restoreByClientSession(ownerUid: String, clientSessionId: String): Int
+
+    @Query("UPDATE study_sessions SET deletedAt = NULL WHERE ownerUid = :ownerUid AND deletedAt IS NOT NULL AND id = :id")
+    suspend fun restoreById(ownerUid: String, id: Int): Int
+
+    @Query("UPDATE study_sessions SET category = :category WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
+    suspend fun updateCategoryByClientSession(ownerUid: String, clientSessionId: String, category: String): Int
+
+    @Query("UPDATE study_sessions SET category = :category WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
+    suspend fun updateCategoryById(ownerUid: String, id: Int, category: String): Int
+
+    @Query("UPDATE study_sessions SET note = :note WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
+    suspend fun updateNoteByClientSession(ownerUid: String, clientSessionId: String, note: String): Int
+
+    @Query("UPDATE study_sessions SET note = :note WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
+    suspend fun updateNoteById(ownerUid: String, id: Int, note: String): Int
 
     // ── Reads — Flow based (auto-update UI on data change) ───────────────
 
-    @Query("SELECT * FROM study_sessions WHERE ownerUid = :ownerUid ORDER BY startTime DESC")
+    @Query("SELECT * FROM study_sessions WHERE ownerUid = :ownerUid AND deletedAt IS NULL ORDER BY startTime DESC")
     fun getAllSessions(ownerUid: String): Flow<List<StudySession>>
 
     // Sessions for a specific date string e.g. "2024-01-15"
-    @Query("SELECT * FROM study_sessions WHERE ownerUid = :ownerUid AND date = :date ORDER BY startTime DESC")
+    @Query("SELECT * FROM study_sessions WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND date = :date ORDER BY startTime DESC")
     fun getSessionsByDate(ownerUid: String, date: String): Flow<List<StudySession>>
 
     // SUM returns null if no rows match — COALESCE turns that into 0
-    @Query("SELECT COALESCE(SUM(durationSeconds), 0) FROM study_sessions WHERE ownerUid = :ownerUid AND date = :date")
+    @Query("SELECT COALESCE(SUM(durationSeconds), 0) FROM study_sessions WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND date = :date")
     fun getTotalSecondsForDate(ownerUid: String, date: String): Flow<Int>
 
     // Total seconds between two date strings (inclusive)
     @Query("""
         SELECT COALESCE(SUM(durationSeconds), 0)
         FROM study_sessions
-        WHERE ownerUid = :ownerUid AND date >= :startDate AND date <= :endDate
+        WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND date >= :startDate AND date <= :endDate
     """)
     fun getTotalSecondsForWeek(ownerUid: String, startDate: String, endDate: String): Flow<Int>
 
@@ -56,23 +81,32 @@ interface StudySessionDao {
     @Query("""
         SELECT category, COALESCE(SUM(durationSeconds), 0) as total
         FROM study_sessions
-        WHERE ownerUid = :ownerUid AND date = :date
+        WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND date = :date
         GROUP BY category
     """)
     fun getCategoryBreakdownForDate(ownerUid: String, date: String): Flow<List<CategoryTotal>>
 
+    // Seconds studied per day — for goal streaks
+    @Query("""
+        SELECT date, COALESCE(SUM(durationSeconds), 0) AS total
+        FROM study_sessions
+        WHERE ownerUid = :ownerUid AND deletedAt IS NULL
+        GROUP BY date
+    """)
+    fun getDailyTotals(ownerUid: String): Flow<List<DayTotal>>
+
     // All distinct dates that have sessions — used for streak calculation
-    @Query("SELECT DISTINCT date FROM study_sessions WHERE ownerUid = :ownerUid ORDER BY date DESC")
+    @Query("SELECT DISTINCT date FROM study_sessions WHERE ownerUid = :ownerUid AND deletedAt IS NULL ORDER BY date DESC")
     fun getAllStudyDates(ownerUid: String): Flow<List<String>>
 
-    @Query("SELECT COALESCE(SUM(durationSeconds), 0) FROM study_sessions WHERE ownerUid = :ownerUid")
+    @Query("SELECT COALESCE(SUM(durationSeconds), 0) FROM study_sessions WHERE ownerUid = :ownerUid AND deletedAt IS NULL")
     fun getTotalSecondsAllTime(ownerUid: String): Flow<Int>
 
     // All-time totals per category
     @Query("""
         SELECT category, COALESCE(SUM(durationSeconds), 0) as total
         FROM study_sessions
-        WHERE ownerUid = :ownerUid
+        WHERE ownerUid = :ownerUid AND deletedAt IS NULL
         GROUP BY category
         ORDER BY total DESC
     """)
@@ -97,6 +131,11 @@ interface StudySessionDao {
 // Result of GROUP BY category queries.
 data class CategoryTotal(
     val category: String,
+    val total: Int
+)
+
+data class DayTotal(
+    val date: String,
     val total: Int
 )
 

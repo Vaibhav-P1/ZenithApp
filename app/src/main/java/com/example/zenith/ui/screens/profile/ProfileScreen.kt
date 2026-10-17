@@ -40,7 +40,8 @@ import com.example.zenith.viewmodel.ProfileViewModel
 fun ProfileScreen(
     viewModel: ProfileViewModel = hiltViewModel(),
     authViewModel: AuthViewModel = hiltViewModel(),
-    onNavigateToAchievements: () -> Unit = {}
+    onNavigateToAchievements: () -> Unit = {},
+    onNavigateToHistory: () -> Unit = {}
 ) {
     val authState by authViewModel.authState.collectAsStateWithLifecycle()
     val user = (authState as? AuthState.LoggedIn)?.user
@@ -224,6 +225,75 @@ fun ProfileScreen(
                     maxSeconds   = maxCategorySeconds
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
+        // ── Session history (edit / delete / notes) ──────────────────────
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(50.dp))
+                .border(1.dp, ZenithBorderMid, RoundedCornerShape(50.dp))
+                .clickable { onNavigateToHistory() }
+                .padding(vertical = 14.dp)
+        ) {
+            Text(
+                text       = androidx.compose.ui.res.stringResource(com.example.zenith.R.string.history_open),
+                fontSize   = 14.sp,
+                color      = ZenithPlatinum,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // ── Daily goal ───────────────────────────────────────────────────
+        val goalMinutes by viewModel.goalMinutes.collectAsStateWithLifecycle()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(ZenithSurfaceVar)
+                .border(1.dp, ZenithBorderMid, RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text     = stringResource(R.string.goal_setting_title),
+                fontSize = 14.sp,
+                color    = ZenithPlatinum
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.IconButton(
+                    onClick = { viewModel.changeGoal(-com.example.zenith.domain.goals.DailyGoalLimits.STEP_MINUTES) },
+                    enabled = goalMinutes > com.example.zenith.domain.goals.DailyGoalLimits.MIN_MINUTES
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.Remove,
+                        contentDescription = stringResource(R.string.goal_setting_decrease),
+                        tint = ZenithPlatinum
+                    )
+                }
+                Text(
+                    text       = stringResource(R.string.goal_setting_value, goalMinutes),
+                    fontSize   = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color      = ZenithAmber
+                )
+                androidx.compose.material3.IconButton(
+                    onClick = { viewModel.changeGoal(com.example.zenith.domain.goals.DailyGoalLimits.STEP_MINUTES) },
+                    enabled = goalMinutes < com.example.zenith.domain.goals.DailyGoalLimits.MAX_MINUTES
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.goal_setting_increase),
+                        tint = ZenithPlatinum
+                    )
+                }
             }
         }
 

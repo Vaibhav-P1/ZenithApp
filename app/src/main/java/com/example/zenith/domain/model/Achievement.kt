@@ -22,7 +22,8 @@ data class Achievement(
 enum class AchievementCategory {
     HOURS,
     STREAK,
-    SUBJECT
+    SUBJECT,
+    GOAL
 }
 
 // ── All achievements defined in one place ─────────────────────────────────────
@@ -114,6 +115,20 @@ object Achievements {
             title       = "Subject Master",
             description = "Study one subject for 100 hours",
             category    = AchievementCategory.SUBJECT
+        ),
+
+        // ── Daily goal ────────────────────────────────────────────────────
+        Achievement(
+            id          = "goal_streak_3",
+            title       = "On Target",
+            description = "Reach your daily goal 3 days in a row",
+            category    = AchievementCategory.GOAL
+        ),
+        Achievement(
+            id          = "goal_streak_7",
+            title       = "Goal Getter",
+            description = "Reach your daily goal 7 days in a row",
+            category    = AchievementCategory.GOAL
         ),
     )
 }

@@ -37,4 +37,38 @@
     <string name="leaderboard_error_title">Could not load the leaderboard</string>
     <string name="leaderboard_error_message">Check your connection and try again.</string>
     <string name="action_retry">Retry</string>
+
+    <string name="note_after_title">Session saved (%1$d min). Add a note?</string>
+    <string name="note_hint">What did you work on? (optional, stays on this device)</string>
+    <string name="note_save">Save note</string>
+    <string name="note_skip">Skip</string>
+
+    <string name="history_title">Session history</string>
+    <string name="history_open">Session history</string>
+    <string name="history_empty">No sessions yet. Finish a study session and it will appear here.</string>
+    <string name="history_back">Back</string>
+    <string name="history_duration_hm">%1$dh %2$02dm</string>
+    <string name="history_duration_m">%1$dm</string>
+    <string name="history_duration_s">%1$ds</string>
+    <string name="history_interrupted">Recovered after an interruption</string>
+    <string name="history_no_note">No note</string>
+    <string name="history_actions_title">%1$s · %2$s</string>
+    <string name="history_change_category">Change subject</string>
+    <string name="history_edit_note">Edit note</string>
+    <string name="history_add_note">Add note</string>
+    <string name="history_delete">Delete session</string>
+    <string name="history_deleted">Session deleted</string>
+    <string name="history_undo">Undo</string>
+    <string name="history_note_title">Note</string>
+    <string name="history_note_save">Save</string>
+    <string name="history_edit_failed">Could not save the change.</string>
+
+    <string name="goal_strip_progress">%1$d / %2$d min today</string>
+    <string name="goal_strip_met">Daily goal reached · %1$d min</string>
+    <string name="goal_strip_a11y">Daily goal: %1$d of %2$d minutes</string>
+    <string name="goal_strip_a11y_met">Daily goal reached: %1$d of %2$d minutes</string>
+    <string name="goal_setting_title">Daily goal</string>
+    <string name="goal_setting_value">%1$d min</string>
+    <string name="goal_setting_decrease">Decrease daily goal</string>
+    <string name="goal_setting_increase">Increase daily goal</string>
 </resources>

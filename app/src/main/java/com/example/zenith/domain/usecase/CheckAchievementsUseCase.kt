@@ -26,7 +26,8 @@ class CheckAchievementsUseCase @Inject constructor() {
     fun execute(
         totalSeconds: Int,
         currentStreak: Int,
-        categoryTotals: List<CategoryTotal>     // seconds per subject
+        categoryTotals: List<CategoryTotal>,    // seconds per subject
+        goalStreak: Int = 0                     // consecutive days at or above the daily goal
     ): List<Achievement> {
 
         val totalHours = totalSeconds / 3600f
@@ -91,6 +92,16 @@ class CheckAchievementsUseCase @Inject constructor() {
                 "subject_100h" -> achievement.copy(
                     isUnlocked = maxCategoryHours >= 100f,
                     progress   = (maxCategoryHours / 100f).coerceIn(0f, 1f)
+                )
+
+                // ── Daily goal achievements ───────────────────────────────
+                "goal_streak_3" -> achievement.copy(
+                    isUnlocked = goalStreak >= 3,
+                    progress   = (goalStreak / 3f).coerceIn(0f, 1f)
+                )
+                "goal_streak_7" -> achievement.copy(
+                    isUnlocked = goalStreak >= 7,
+                    progress   = (goalStreak / 7f).coerceIn(0f, 1f)
                 )
 
                 else -> achievement

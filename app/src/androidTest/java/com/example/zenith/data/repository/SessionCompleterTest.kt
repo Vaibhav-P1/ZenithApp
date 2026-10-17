@@ -70,9 +70,9 @@ class SessionCompleterTest {
 
         val seen = collectEvents { completer.stop() }
 
-        assertEquals(listOf<SessionEvent>(SessionEvent.Saved(90)), seen)
+        val stored = db.sessionDao.getAllSessions("alice").first().single()
+        assertEquals(listOf<SessionEvent>(SessionEvent.Saved(90, stored.clientSessionId!!)), seen)
         assertEquals(1, scheduler.requests)
-        assertEquals(1, db.sessionDao.getAllSessions("alice").first().size)
     }
 
     @Test
@@ -107,8 +107,8 @@ class SessionCompleterTest {
 
         val seen = collectEvents { completer.stop() }
 
-        assertEquals(listOf<SessionEvent>(SessionEvent.Saved(60)), seen)
-        assertEquals(1, db.sessionDao.getAllSessions("alice").first().size)
+        val stored = db.sessionDao.getAllSessions("alice").first().single()
+        assertEquals(listOf<SessionEvent>(SessionEvent.Saved(60, stored.clientSessionId!!)), seen)
         assertTrue(db.syncStateDao.get("alice")!!.dirty)
     }
 
