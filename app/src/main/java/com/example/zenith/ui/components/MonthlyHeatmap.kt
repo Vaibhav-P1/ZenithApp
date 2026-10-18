@@ -12,6 +12,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.example.zenith.ui.theme.*
 import java.time.LocalDate
 import java.time.YearMonth
@@ -26,6 +30,8 @@ fun MonthlyHeatmap(
     data: Map<String, Int>,         // date string → seconds
     today: LocalDate = LocalDate.now(),   // the month shown; pass the live date so it rolls over
     modifier: Modifier = Modifier,
+    description: String = "",
+    selectedDate: String? = null,
     onDaySelect: (dateStr: String, seconds: Int) -> Unit = { _, _ -> }
 ) {
     val dateFormatter  = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -52,6 +58,7 @@ fun MonthlyHeatmap(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(totalCanvasHeight)
+                .semantics { if (description.isNotEmpty()) contentDescription = description }
                 .pointerInput(data) {
                     detectTapGestures { tapOffset ->
                         val pxCellSize = size.width / cols
@@ -74,7 +81,7 @@ fun MonthlyHeatmap(
         ) {
             val canvasWidth = size.width
             val pxCell = canvasWidth / cols
-            val pxGap = pxCell * 0.16f
+            val pxGap = 6.dp.toPx()
             val pxActualCell = pxCell - pxGap
 
             // Draw weekday headers (M T W T F S S)
@@ -83,10 +90,10 @@ fun MonthlyHeatmap(
                 drawContext.canvas.nativeCanvas.drawText(
                     label,
                     headerX,
-                    14.dp.toPx(),
+                    17.dp.toPx(),
                     android.graphics.Paint().apply {
-                        color = android.graphics.Color.parseColor("#6A6A7A")
-                        textSize = 10.dp.toPx()
+                        color = ZenithMuted.toArgb()
+                        textSize = 12.sp.toPx()
                         textAlign = android.graphics.Paint.Align.CENTER
                         isAntiAlias = true
                     }
@@ -118,13 +125,30 @@ fun MonthlyHeatmap(
                     else            -> ZenithPlatinum
                 }
 
-                // Highlight today with border
+                val corner = CornerRadius(8.dp.toPx())
+
+                // Today: amber ring. Selected day: platinum ring (both can apply to one cell).
                 if (date == today) {
                     drawRoundRect(
                         color        = ZenithAmber,
-                        topLeft      = Offset(x - 1.5f, y - 1.5f),
-                        size         = Size(pxActualCell + 3f, pxActualCell + 3f),
-                        cornerRadius = CornerRadius(4.dp.toPx())
+                        topLeft      = Offset(x - 2.dp.toPx(), y - 2.dp.toPx()),
+                        size         = Size(pxActualCell + 4.dp.toPx(), pxActualCell + 4.dp.toPx()),
+                        cornerRadius = CornerRadius(10.dp.toPx())
+                    )
+                    drawRoundRect(
+                        color        = ZenithBlack,
+                        topLeft      = Offset(x - 1.dp.toPx(), y - 1.dp.toPx()),
+                        size         = Size(pxActualCell + 2.dp.toPx(), pxActualCell + 2.dp.toPx()),
+                        cornerRadius = CornerRadius(9.dp.toPx())
+                    )
+                }
+                if (dateStr == selectedDate) {
+                    drawRoundRect(
+                        color        = ZenithPlatinum,
+                        topLeft      = Offset(x - 3.dp.toPx(), y - 3.dp.toPx()),
+                        size         = Size(pxActualCell + 6.dp.toPx(), pxActualCell + 6.dp.toPx()),
+                        cornerRadius = CornerRadius(11.dp.toPx()),
+                        style        = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
                     )
                 }
 
@@ -132,7 +156,21 @@ fun MonthlyHeatmap(
                     color        = cellColor,
                     topLeft      = Offset(x, y),
                     size         = Size(pxActualCell, pxActualCell),
-                    cornerRadius = CornerRadius(4.dp.toPx())
+                    cornerRadius = corner
+                )
+
+                // Day number: dark on the bright cells, silver elsewhere
+                val bright = date <= today && seconds > 0 && intensity >= 0.6
+                drawContext.canvas.nativeCanvas.drawText(
+                    day.toString(),
+                    x + pxActualCell / 2,
+                    y + pxActualCell / 2 + 4.dp.toPx(),
+                    android.graphics.Paint().apply {
+                        color = (if (bright) ZenithBlack else ZenithSilver).toArgb()
+                        textSize = 12.sp.toPx()
+                        textAlign = android.graphics.Paint.Align.CENTER
+                        isAntiAlias = true
+                    }
                 )
             }
         }

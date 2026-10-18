@@ -89,4 +89,37 @@ class HistoryGroupingTest {
         )
         assertEquals(900, days.single().totalSeconds)
     }
+
+    @Test
+    fun filterByNullCategoryKeepsEverything() {
+        val days = HistoryGrouping.group(listOf(row(1, "2026-10-01", 1_000, 60, client = "a")))
+        assertEquals(days, HistoryGrouping.filterByCategory(days, null))
+    }
+
+    @Test
+    fun filterKeepsOnlyThatSubjectAndRecomputesDayTotals() {
+        val days = HistoryGrouping.group(
+            listOf(
+                row(1, "2026-10-02", 1_000, 600, category = "DSA", client = "a"),
+                row(2, "2026-10-02", 9_000, 300, category = "OS", client = "b"),
+                row(3, "2026-10-01", 5_000, 120, category = "OS", client = "c")
+            )
+        )
+        val os = HistoryGrouping.filterByCategory(days, "OS")
+        assertEquals(listOf("2026-10-02", "2026-10-01"), os.map { it.date })
+        assertEquals(300, os[0].totalSeconds)
+        assertEquals(listOf("b"), os[0].sessions.map { it.key })
+    }
+
+    @Test
+    fun filterDropsDaysWithNoMatchingSession() {
+        val days = HistoryGrouping.group(
+            listOf(
+                row(1, "2026-10-02", 1_000, 600, category = "DSA", client = "a"),
+                row(2, "2026-10-01", 5_000, 120, category = "OS", client = "c")
+            )
+        )
+        assertEquals(listOf("2026-10-02"), HistoryGrouping.filterByCategory(days, "DSA").map { it.date })
+        assertTrue(HistoryGrouping.filterByCategory(days, "Dev").isEmpty())
+    }
 }

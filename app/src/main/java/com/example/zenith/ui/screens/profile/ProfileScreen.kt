@@ -8,32 +8,55 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.IosShare
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.ui.res.stringResource
-import com.example.zenith.R
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.zenith.data.local.dao.CategoryTotal
+import com.example.zenith.R
+import com.example.zenith.domain.achievements.AchievementLevel
+import com.example.zenith.domain.goals.DailyGoalLimits
+import com.example.zenith.domain.profile.Monogram
+import com.example.zenith.domain.stats.StripDay
+import com.example.zenith.ui.components.MonogramAvatar
+import com.example.zenith.ui.components.ZenithSheet
+import com.example.zenith.ui.screens.achievements.levelNameRes
 import com.example.zenith.ui.theme.*
+import com.example.zenith.ui.util.formatDuration
 import com.example.zenith.viewmodel.AuthState
 import com.example.zenith.viewmodel.AuthViewModel
 import com.example.zenith.viewmodel.ProfileViewModel
 
 // ─────────────────────────────────────────────────────────────────────────────
-// ProfileScreen — Modern productivity profile & user statistics dashboard
+// ProfileScreen — who you are (monogram avatar and level), one total-focus card, two streak
+// cards, and grouped lists of actions.
 // ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -52,11 +75,12 @@ fun ProfileScreen(
     if (signOutPrompt) {
         AlertDialog(
             onDismissRequest = authViewModel::dismissSignOutPrompt,
+            containerColor = ZenithSurface,
             title = { Text(stringResource(R.string.sign_out_running_title)) },
             text = { Text(stringResource(R.string.sign_out_running_message)) },
             confirmButton = {
                 TextButton(onClick = authViewModel::confirmStopAndSignOut) {
-                    Text(stringResource(R.string.sign_out_stop_and_sign_out))
+                    Text(stringResource(R.string.sign_out_stop_and_sign_out), color = ZenithRose)
                 }
             },
             dismissButton = {
@@ -69,6 +93,7 @@ fun ProfileScreen(
     if (signOutFailed) {
         AlertDialog(
             onDismissRequest = authViewModel::dismissSignOutFailed,
+            containerColor = ZenithSurface,
             title = { Text(stringResource(R.string.sign_out_failed_title)) },
             text = { Text(stringResource(R.string.sign_out_failed_message)) },
             confirmButton = {
@@ -83,393 +108,353 @@ fun ProfileScreen(
     val todaySeconds            by viewModel.todaySeconds.collectAsStateWithLifecycle()
     val weekSeconds             by viewModel.weekSeconds.collectAsStateWithLifecycle()
     val monthSeconds            by viewModel.monthSeconds.collectAsStateWithLifecycle()
-
     val currentStreak           by viewModel.currentStreak.collectAsStateWithLifecycle()
     val longestStreak           by viewModel.longestStreak.collectAsStateWithLifecycle()
-    val topCategories           by viewModel.topCategories.collectAsStateWithLifecycle()
-
     val todayCategoryBreakdown  by viewModel.todayCategoryBreakdown.collectAsStateWithLifecycle()
     val weekCategoryBreakdown   by viewModel.weekCategoryBreakdown.collectAsStateWithLifecycle()
     val monthCategoryBreakdown  by viewModel.monthCategoryBreakdown.collectAsStateWithLifecycle()
-
     val totalSessions           by viewModel.totalSessions.collectAsStateWithLifecycle()
+    val goalMinutes             by viewModel.goalMinutes.collectAsStateWithLifecycle()
+    val unlocked                by viewModel.achievementsUnlocked.collectAsStateWithLifecycle()
+    val achievementsTotal       by viewModel.achievementsTotal.collectAsStateWithLifecycle()
+    val lastSevenDays           by viewModel.lastSevenDays.collectAsStateWithLifecycle()
 
-    val scholarRank = getScholarRank(totalSeconds)
+    var showShareCard by remember { mutableStateOf(false) }
+    val displayName = user?.displayName ?: stringResource(R.string.profile_default_name)
+    val level = AchievementLevel.of(unlocked)
 
+    Box(modifier = Modifier.fillMaxSize().background(ZenithBlack), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = ZenithSpacing.gutter)
+                .padding(top = 24.dp, bottom = 120.dp),   // bottom clears the floating nav
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // ── Identity ────────────────────────────────────────────────
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                MonogramAvatar(
+                    letters = Monogram.of(user?.displayName),
+                    level = level.level,
+                    progress = AchievementLevel.progressToNext(unlocked),
+                    description = stringResource(R.string.profile_avatar_a11y, displayName, level.level)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = displayName,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = ZenithPlatinum,
+                        maxLines = 2
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(ShapeSmall)
+                            .clickable(role = Role.Button, onClick = onNavigateToAchievements)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(levelNameRes(level.level)).uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ZenithAmber
+                            )
+                            Text(
+                                text = "· " + stringResource(R.string.profile_level_of, level.level, AchievementLevel.COUNT),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ZenithMuted
+                            )
+                        }
+                        val nextAt = level.nextAt
+                        Text(
+                            text = if (nextAt == null) stringResource(R.string.achievements_level_max)
+                            else {
+                                val more = level.moreToNext(unlocked)
+                                pluralStringResource(R.plurals.achievements_level_hint, more, more, stringResource(levelNameRes(level.level + 1)))
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = ZenithSilver
+                        )
+                    }
+                }
+            }
+
+            // ── Total focus ─────────────────────────────────────────────
+            TotalFocusCard(
+                totalSeconds = totalSeconds,
+                sessions = totalSessions,
+                lastSevenDays = lastSevenDays,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+
+            // ── Streaks ─────────────────────────────────────────────────
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StreakCard(
+                    icon = Icons.Rounded.LocalFireDepartment,
+                    value = pluralStringResource(R.plurals.home_streak_days, currentStreak, currentStreak),
+                    label = stringResource(R.string.profile_current_streak),
+                    accent = true,
+                    modifier = Modifier.weight(1f)
+                )
+                StreakCard(
+                    icon = Icons.Rounded.EmojiEvents,
+                    value = pluralStringResource(R.plurals.home_streak_days, longestStreak, longestStreak),
+                    label = stringResource(R.string.profile_best_streak),
+                    accent = false,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // ── Lists ───────────────────────────────────────────────────
+            GroupLabel(stringResource(R.string.profile_group_progress))
+            ListCard {
+                NavRow(
+                    icon = Icons.Rounded.EmojiEvents,
+                    label = stringResource(R.string.profile_achievements),
+                    trailing = stringResource(R.string.profile_achievements_count, unlocked, achievementsTotal),
+                    onClick = onNavigateToAchievements
+                )
+                ListDivider()
+                NavRow(
+                    icon = Icons.Rounded.Schedule,
+                    label = stringResource(R.string.history_open),
+                    onClick = onNavigateToHistory
+                )
+            }
+
+            GroupLabel(stringResource(R.string.profile_group_prefs))
+            ListCard {
+                GoalRow(
+                    minutes = goalMinutes,
+                    onChange = viewModel::changeGoal
+                )
+                ListDivider()
+                NavRow(
+                    icon = Icons.Rounded.IosShare,
+                    label = stringResource(R.string.profile_share_card),
+                    onClick = { showShareCard = true }
+                )
+            }
+
+            SignOutCard(onClick = authViewModel::onSignOutClicked)
+        }
+    }
+
+    if (showShareCard) {
+        ZenithSheet(title = stringResource(R.string.profile_share_card), onDismiss = { showShareCard = false }) {
+            ShareCardPreview(
+                totalSeconds   = totalSeconds,
+                todaySeconds   = todaySeconds,
+                weekSeconds    = weekSeconds,
+                monthSeconds   = monthSeconds,
+                currentStreak  = currentStreak,
+                todayBreakdown = todayCategoryBreakdown,
+                weekBreakdown  = weekCategoryBreakdown,
+                monthBreakdown = monthCategoryBreakdown,
+                userName       = displayName
+            )
+        }
+    }
+}
+
+private val ShapeLargeList = RoundedCornerShape(20.dp)
+
+// ── Total focus card: the big number, a seven-day bar chart and three small facts ──
+
+@Composable
+private fun TotalFocusCard(
+    totalSeconds: Int,
+    sessions: Int,
+    lastSevenDays: List<StripDay>,
+    modifier: Modifier = Modifier
+) {
+    val average = if (sessions == 0) 0 else totalSeconds / sessions
+    val chartDescription = stringResource(R.string.profile_week_chart_a11y)
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ZenithBlack)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(ShapeLarge)
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithBorderSubtle, ShapeLarge)
+            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 16.dp)
     ) {
-        val statusBarHeight = WindowInsets.statusBars
-            .asPaddingValues()
-            .calculateTopPadding()
-
-        Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
-
-        // ── User Avatar & Identity Card ─────────────────────────────────
-        Box(
-            modifier = Modifier
-                .size(80.dp)
-                .clip(RoundedCornerShape(50.dp))
-                .background(ZenithSurfaceVar)
-                .border(2.dp, ZenithBorderMid, RoundedCornerShape(50.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text       = user?.displayName?.firstOrNull()?.toString()?.uppercase() ?: "Z",
-                fontSize   = 32.sp,
-                fontWeight = FontWeight.Light,
-                color      = ZenithPlatinum
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text       = user?.displayName ?: "Zenith Student",
-            fontSize   = 22.sp,
-            fontWeight = FontWeight.Light,
-            color      = ZenithPlatinum
-        )
-
-        if (!user?.email.isNullOrBlank()) {
-            Text(
-                text     = user?.email ?: "",
-                fontSize = 13.sp,
-                color    = ZenithMuted,
-                modifier = Modifier.padding(top = 2.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // ── Scholar Rank Pill Badge ─────────────────────────────────────
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50.dp))
-                .background(ZenithSurfaceVar)
-                .border(1.dp, ZenithAmber.copy(alpha = 0.5f), RoundedCornerShape(50.dp))
-                .padding(horizontal = 14.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text          = scholarRank.uppercase(),
-                fontSize      = 11.sp,
-                fontWeight    = FontWeight.Medium,
-                color         = ZenithAmber,
-                letterSpacing = 1.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // ── 2x2 Core Productivity Stats Grid ──────────────────────────────
-        SectionLabel("Core Focus Stats")
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ProfileStatCard(
-                label    = "Total Focus Time",
-                value    = formatHoursAndMinutes(totalSeconds),
-                icon     = androidx.compose.material.icons.Icons.Rounded.Schedule,
-                modifier = Modifier.weight(1f)
-            )
-            ProfileStatCard(
-                label    = "Current Streak",
-                value    = "$currentStreak Days",
-                icon     = androidx.compose.material.icons.Icons.Rounded.LocalFireDepartment,
-                modifier = Modifier.weight(1f),
-                color    = ZenithAmber
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            ProfileStatCard(
-                label    = "Best Streak",
-                value    = "$longestStreak Days",
-                icon     = androidx.compose.material.icons.Icons.Rounded.EmojiEvents,
-                modifier = Modifier.weight(1f),
-                color    = ZenithAmber
-            )
-            ProfileStatCard(
-                label    = "Sessions",
-                value    = "$totalSessions",
-                icon     = androidx.compose.material.icons.Icons.Rounded.Timer,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // ── Top Subjects Breakdown ───────────────────────────────────────
-        if (topCategories.isNotEmpty()) {
-            SectionLabel("Top Subjects Studied")
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val maxCategorySeconds = topCategories.firstOrNull()?.total ?: 1
-
-            topCategories.take(5).forEach { category ->
-                TopCategoryRow(
-                    category     = category,
-                    maxSeconds   = maxCategorySeconds
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-        }
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // ── Session history (edit / delete / notes) ──────────────────────
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50.dp))
-                .border(1.dp, ZenithBorderMid, RoundedCornerShape(50.dp))
-                .clickable { onNavigateToHistory() }
-                .padding(vertical = 14.dp)
-        ) {
-            Text(
-                text       = androidx.compose.ui.res.stringResource(com.example.zenith.R.string.history_open),
-                fontSize   = 14.sp,
-                color      = ZenithPlatinum,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // ── Daily goal ───────────────────────────────────────────────────
-        val goalMinutes by viewModel.goalMinutes.collectAsStateWithLifecycle()
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(ZenithSurfaceVar)
-                .border(1.dp, ZenithBorderMid, RoundedCornerShape(16.dp))
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text     = stringResource(R.string.goal_setting_title),
-                fontSize = 14.sp,
-                color    = ZenithPlatinum
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.IconButton(
-                    onClick = { viewModel.changeGoal(-com.example.zenith.domain.goals.DailyGoalLimits.STEP_MINUTES) },
-                    enabled = goalMinutes > com.example.zenith.domain.goals.DailyGoalLimits.MIN_MINUTES
-                ) {
-                    androidx.compose.material3.Icon(
-                        imageVector = androidx.compose.material.icons.Icons.Rounded.Remove,
-                        contentDescription = stringResource(R.string.goal_setting_decrease),
-                        tint = ZenithPlatinum
-                    )
-                }
+        Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom, modifier = Modifier.fillMaxWidth()) {
+            Column {
                 Text(
-                    text       = stringResource(R.string.goal_setting_value, goalMinutes),
-                    fontSize   = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color      = ZenithAmber
+                    stringResource(R.string.profile_total_focus).uppercase(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ZenithMuted
                 )
-                androidx.compose.material3.IconButton(
-                    onClick = { viewModel.changeGoal(com.example.zenith.domain.goals.DailyGoalLimits.STEP_MINUTES) },
-                    enabled = goalMinutes < com.example.zenith.domain.goals.DailyGoalLimits.MAX_MINUTES
-                ) {
-                    androidx.compose.material3.Icon(
-                        imageVector = androidx.compose.material.icons.Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.goal_setting_increase),
-                        tint = ZenithPlatinum
-                    )
-                }
+                Text(
+                    formatDuration(totalSeconds),
+                    style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraLight),
+                    color = ZenithPlatinum
+                )
             }
+            WeekBars(lastSevenDays, modifier = Modifier.semantics { contentDescription = chartDescription })
         }
+        HorizontalDivider(color = ZenithBorderSubtle)
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+            Text(pluralStringResource(R.plurals.profile_sessions_count, sessions, sessions), style = MaterialTheme.typography.bodyMedium, color = ZenithSilver)
+            Text(stringResource(R.string.profile_avg_session, formatDuration(average)), style = MaterialTheme.typography.bodyMedium, color = ZenithSilver)
+            Text(stringResource(R.string.profile_last_7_days), style = MaterialTheme.typography.bodyMedium, color = ZenithSilver)
+        }
+    }
+}
 
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // ── Shareable Progress Card ──────────────────────────────────────
-        SectionLabel("Shareable Progress Card")
-        Spacer(modifier = Modifier.height(12.dp))
-
-        ShareCardPreview(
-            totalSeconds           = totalSeconds,
-            todaySeconds           = todaySeconds,
-            weekSeconds            = weekSeconds,
-            monthSeconds           = monthSeconds,
-            currentStreak          = currentStreak,
-            todayBreakdown         = todayCategoryBreakdown,
-            weekBreakdown          = weekCategoryBreakdown,
-            monthBreakdown         = monthCategoryBreakdown,
-            userName               = user?.displayName ?: "Zenith Student"
-        )
-
-        Spacer(modifier = Modifier.height(28.dp))
-
-        // ── Account & Sign Out Action ────────────────────────────────────
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(50.dp))
-                .border(1.dp, ZenithRose.copy(alpha = 0.5f), RoundedCornerShape(50.dp))
-                .clickable { authViewModel.onSignOutClicked() }
-                .padding(vertical = 14.dp)
-        ) {
-            Text(
-                text       = "Sign out of Zenith",
-                fontSize   = 14.sp,
-                color      = ZenithRose,
-                fontWeight = FontWeight.Medium
+// Seven small bars, scaled to the busiest day; today is amber.
+@Composable
+private fun WeekBars(days: List<StripDay>, modifier: Modifier = Modifier) {
+    val max = (days.maxOfOrNull { it.seconds } ?: 0).coerceAtLeast(1)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.Bottom,
+        modifier = modifier.width(124.dp).height(40.dp)
+    ) {
+        days.forEachIndexed { index, day ->
+            val fraction = day.seconds.toFloat() / max
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height((40 * fraction).coerceAtLeast(3f).dp)
+                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                    .background(if (index == days.lastIndex) ZenithAmber else ZenithPlatinum.copy(alpha = 0.45f))
             )
         }
-
-        Spacer(modifier = Modifier.height(32.dp))
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// COMPONENTS & HELPERS
-// ─────────────────────────────────────────────────────────────────────────────
-
-private fun getScholarRank(totalSeconds: Int): String {
-    val hours = totalSeconds / 3600
-    return when {
-        hours < 10  -> "Novice Scholar"
-        hours < 50  -> "Focused Scholar"
-        hours < 100 -> "Deep Work Master"
-        else        -> "Zenith Legend"
-    }
-}
-
-private fun formatHoursAndMinutes(seconds: Int): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    return when {
-        h > 0 -> "${h}h ${m}m"
-        m > 0 -> "${m}m"
-        else  -> "0m"
     }
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun StreakCard(icon: ImageVector, value: String, label: String, accent: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .clip(ShapeLarge)
+            .background(ZenithSurface)
+            .border(1.dp, if (accent) ZenithAmber.copy(alpha = 0.35f) else ZenithBorderSubtle, ShapeLarge)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = if (accent) ZenithAmber else ZenithSilver, modifier = Modifier.size(24.dp))
+        Column {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Light),
+                color = if (accent) ZenithAmber else ZenithPlatinum
+            )
+            Text(label, style = MaterialTheme.typography.bodySmall, color = ZenithMuted)
+        }
+    }
+}
+
+@Composable
+private fun GroupLabel(text: String) {
     Text(
-        text          = text,
-        fontSize      = 11.sp,
-        color         = ZenithMuted,
-        letterSpacing = 0.8.sp,
-        modifier      = Modifier.fillMaxWidth()
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = ZenithMuted,
+        modifier = Modifier.padding(start = 4.dp, top = 6.dp)
     )
 }
 
 @Composable
-private fun ProfileStatCard(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
-    color: Color = ZenithPlatinum
-) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+private fun ListCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ShapeLargeList)
             .background(ZenithSurfaceVar)
-            .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(16.dp))
-            .padding(16.dp)
+            .border(1.dp, ZenithBorderSubtle, ShapeLargeList),
+        content = content
+    )
+}
+
+@Composable
+private fun ListDivider() = HorizontalDivider(color = ZenithBorderSubtle, thickness = 1.dp)
+
+@Composable
+private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit, trailing: String? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp)
     ) {
-        Column {
-            Text(
-                text          = label,
-                fontSize      = 11.sp,
-                color         = ZenithMuted,
-                letterSpacing = 0.6.sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (icon != null) {
-                    Icon(
-                        imageVector        = icon,
-                        contentDescription = null,
-                        tint               = color,
-                        modifier           = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
-                Text(
-                    text       = value,
-                    fontSize   = 18.sp,
-                    fontWeight = FontWeight.Light,
-                    color      = color
-                )
-            }
+        Icon(icon, contentDescription = null, tint = ZenithSilver, modifier = Modifier.size(22.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = ZenithPlatinum, modifier = Modifier.weight(1f))
+        if (trailing != null) {
+            Text(trailing, style = MaterialTheme.typography.bodyMedium, color = ZenithSilver)
         }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = ZenithMuted, modifier = Modifier.size(18.dp))
     }
 }
 
 @Composable
-private fun TopCategoryRow(
-    category: CategoryTotal,
-    maxSeconds: Int
-) {
-    val fraction = if (maxSeconds > 0) category.total.toFloat() / maxSeconds else 0f
-    val hours    = category.total / 3600
-    val minutes  = (category.total % 3600) / 60
-    val formattedTime = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
-
-    Box(
+private fun GoalRow(minutes: Int, onChange: (Int) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(ZenithSurfaceVar)
-            .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(12.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .heightIn(min = 64.dp)
+            .padding(start = 18.dp, end = 10.dp)
     ) {
-        Column {
-            Row(
-                modifier              = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment     = Alignment.CenterVertically
-            ) {
-                Text(
-                    text       = category.category,
-                    fontSize   = 14.sp,
-                    color      = ZenithPlatinum,
-                    fontWeight = FontWeight.Normal
-                )
-                Text(
-                    text     = formattedTime,
-                    fontSize = 13.sp,
-                    color    = ZenithSilver
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(ZenithBorderSubtle)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(ZenithPlatinum.copy(alpha = 0.7f))
-                )
-            }
+        Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = ZenithSilver, modifier = Modifier.size(22.dp))
+        Text(
+            text = stringResource(R.string.goal_setting_title),
+            style = MaterialTheme.typography.bodyLarge,
+            color = ZenithPlatinum,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(
+            onClick = { onChange(-DailyGoalLimits.STEP_MINUTES) },
+            enabled = minutes > DailyGoalLimits.MIN_MINUTES
+        ) {
+            Icon(Icons.Rounded.Remove, contentDescription = stringResource(R.string.goal_setting_decrease), tint = ZenithPlatinum)
         }
+        Text(
+            text = stringResource(R.string.goal_setting_value, minutes),
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = ZenithAmber,
+            modifier = Modifier.widthIn(min = 56.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        IconButton(
+            onClick = { onChange(DailyGoalLimits.STEP_MINUTES) },
+            enabled = minutes < DailyGoalLimits.MAX_MINUTES
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.goal_setting_increase), tint = ZenithPlatinum)
+        }
+    }
+}
+
+// Sign out sits alone in its own card so it is never next to a harmless row.
+@Composable
+private fun SignOutCard(onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        modifier = Modifier
+            .padding(top = 6.dp)
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(ShapeLargeList)
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithRose.copy(alpha = 0.35f), ShapeLargeList)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 18.dp)
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = ZenithRose, modifier = Modifier.size(22.dp))
+        Text(
+            text = stringResource(R.string.profile_sign_out),
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = ZenithRose
+        )
     }
 }

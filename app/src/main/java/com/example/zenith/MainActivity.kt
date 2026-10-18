@@ -3,6 +3,11 @@ package com.example.zenith
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.example.zenith.ui.components.ZenithNavRail
+import com.example.zenith.ui.navigation.navSelection
+import com.example.zenith.ui.util.isExpandedWidth
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -96,31 +101,37 @@ class MainActivity : ComponentActivity() {
                                     .collectAsStateWithLifecycle()
 
                                 if (!isFocusModeActive) {
-                                    Scaffold(
-                                        modifier = Modifier.fillMaxSize(),
-                                        containerColor = ZenithBlack,
-                                        bottomBar = {
-                                            ZenithBottomNav(
-                                                currentRoute = currentRoute,
-                                                onNavigate = { route ->
-                                                    navController.navigate(route) {
-                                                        popUpTo(
-                                                            navController.graph.startDestinationId
-                                                        ) { saveState = true }
-                                                        launchSingleTop = true
-                                                        restoreState = true
-                                                    }
-                                                }
+                                    val onNavigate: (String) -> Unit = { route ->
+                                        navController.navigate(route) {
+                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                    val selectedRoute = navSelection(currentRoute)
+                                    if (isExpandedWidth()) {
+                                        Row(modifier = Modifier.fillMaxSize()) {
+                                            ZenithNavRail(currentRoute = selectedRoute, onNavigate = onNavigate)
+                                            ZenithNavGraph(
+                                                navController = navController,
+                                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                                onEnterFocusMode = { _, _ -> isFocusModeActive = true }
                                             )
                                         }
-                                    ) { innerPadding ->
-                                        ZenithNavGraph(
-                                            navController = navController,
-                                            modifier = Modifier.padding(innerPadding),
-                                            onEnterFocusMode = { _, _ ->
-                                                isFocusModeActive = true
+                                    } else {
+                                        Scaffold(
+                                            modifier = Modifier.fillMaxSize(),
+                                            containerColor = ZenithBlack,
+                                            bottomBar = {
+                                                ZenithBottomNav(currentRoute = selectedRoute, onNavigate = onNavigate)
                                             }
-                                        )
+                                        ) { innerPadding ->
+                                            ZenithNavGraph(
+                                                navController = navController,
+                                                modifier = Modifier.padding(innerPadding),
+                                                onEnterFocusMode = { _, _ -> isFocusModeActive = true }
+                                            )
+                                        }
                                     }
                                 }
                                 if (isFocusModeActive) {

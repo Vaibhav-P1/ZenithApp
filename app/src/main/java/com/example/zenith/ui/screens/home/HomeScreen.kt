@@ -21,6 +21,24 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import com.example.zenith.ui.util.isExpandedWidth
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -189,139 +207,107 @@ fun HomeScreen(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(ZenithBlack)
-            .padding(horizontal = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        val statusBarHeight = WindowInsets.statusBars
-            .asPaddingValues()
-            .calculateTopPadding()
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(modifier = Modifier.height(statusBarHeight + 12.dp))
-
-            // ── Top Header Bar — Official Zenith Logo Top-Left & Active Category Top-Right ──
-            Row(
-                modifier              = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment     = Alignment.CenterVertically
-            ) {
-                // Top-Left: Solid White Zenith Logo
-                Image(
-                    painter            = painterResource(id = R.drawable.ic_zenith_logo_white),
-                    contentDescription = "Zenith",
-                    modifier           = Modifier
-                        .width(105.dp)
-                        .height(22.dp),
-                    contentScale       = ContentScale.Fit
-                )
-
-                // Top-Right: Active Category Badge Pill
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(ZenithSurfaceVar)
-                        .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(50.dp))
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector        = Icons.Rounded.MenuBook,
-                            contentDescription = null,
-                            tint               = ZenithAmber,
-                            modifier           = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text       = selectedCategory,
-                            fontSize   = 12.sp,
-                            color      = ZenithSilver,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // ── Session Status Subtitle ─────────────────────────────────────
-            Text(
-                text = when (timerState) {
-                    TimerState.IDLE    -> "READY TO FOCUS"
-                    TimerState.RUNNING -> "SESSION ACTIVE"
-                    TimerState.PAUSED  -> "SESSION PAUSED"
-                },
-                fontSize      = 11.sp,
-                fontWeight    = FontWeight.Medium,
-                color         = ZenithAmber,
-                letterSpacing = 2.sp
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // ── Timer & Living Aura Particle Stage (Unclipped 00:00:00) ──────
-            TimerSection(
-                totalSeconds = totalSeconds,
-                timerState   = timerState
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // ── Primary Action Controls with Vector Icons ─────────────────────
-            TimerControls(
-                timerState = timerState,
-                onStart    = handleStart,
-                onPause    = viewModel::onPause,
-                onResume   = viewModel::onResume,
-                onStop     = viewModel::onStop
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // ── Focus Mode Quick Action Button with Vector Icon ──────────────
-            AnimatedVisibility(
-                visible = timerState == TimerState.RUNNING,
-                enter   = fadeIn() + slideInVertically(),
-                exit    = fadeOut() + slideOutVertically()
-            ) {
-                FocusButton(onClick = { onEnterFocusMode(totalSeconds, timerState) })
-            }
-        }
-
-        // ── Bottom Controls & Stats Group ────────────────────────────────────
+    if (isExpandedWidth()) {
+        TabletHome(
+            modifier         = modifier,
+            timerState       = timerState,
+            totalSeconds     = totalSeconds,
+            selectedCategory = selectedCategory,
+            categories       = categories,
+            goalProgress     = goalProgress,
+            todaySeconds     = todaySeconds,
+            weekSeconds      = weekSeconds,
+            currentStreak    = currentStreak,
+            onStart          = handleStart,
+            onPause          = viewModel::onPause,
+            onResume         = viewModel::onResume,
+            onStop           = viewModel::onStop,
+            onFocus          = { onEnterFocusMode(totalSeconds, timerState) },
+            onCategorySelect = viewModel::onCategorySelect,
+            onAddClick       = { showAddSheet = true },
+            onDeleteRequest  = { categoryToDelete = it }
+        )
+    } else BoxWithConstraints(modifier = modifier.fillMaxSize().background(ZenithBlack)) {
+        val minHeight = maxHeight
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = ZenithSpacing.gutter)
+                .heightIn(min = minHeight),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            CategorySelector(
-                categories       = categories,
-                selectedCategory = selectedCategory,
-                timerRunning     = timerState != TimerState.IDLE,
-                onCategorySelect = viewModel::onCategorySelect,
-                onAddClick       = { showAddSheet = true },
-                onDeleteRequest  = { categoryToDelete = it }
-            )
+            val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
 
-            GoalStrip(progress = goalProgress)
+                // Wordmark top-left, active subject top-right
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_zenith_logo_white),
+                        contentDescription = stringResource(R.string.app_name),
+                        modifier = Modifier.width(105.dp),
+                        contentScale = ContentScale.FillWidth
+                    )
+                    SubjectBadge(selectedCategory)
+                }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(22.dp))
 
-            QuickStats(
-                todaySeconds  = todaySeconds,
-                weekSeconds   = weekSeconds,
-                currentStreak = currentStreak
-            )
+                Text(
+                    text = stringResource(
+                        when (timerState) {
+                            TimerState.IDLE    -> R.string.home_status_idle
+                            TimerState.RUNNING -> R.string.home_status_running
+                            TimerState.PAUSED  -> R.string.home_status_paused
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ZenithAmber
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                TimerSection(totalSeconds = totalSeconds, timerState = timerState)
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                TimerControls(
+                    timerState = timerState,
+                    onStart    = handleStart,
+                    onPause    = viewModel::onPause,
+                    onResume   = viewModel::onResume,
+                    onStop     = viewModel::onStop,
+                    onFocus    = { onEnterFocusMode(totalSeconds, timerState) }
+                )
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                GoalStrip(progress = goalProgress)
+                Spacer(modifier = Modifier.height(12.dp))
+                QuickStats(todaySeconds = todaySeconds, weekSeconds = weekSeconds, currentStreak = currentStreak)
+                Spacer(modifier = Modifier.height(6.dp))
+                CategorySelector(
+                    categories       = categories,
+                    selectedCategory = selectedCategory,
+                    timerRunning     = timerState != TimerState.IDLE,
+                    onCategorySelect = viewModel::onCategorySelect,
+                    onAddClick       = { showAddSheet = true },
+                    onDeleteRequest  = { categoryToDelete = it }
+                )
+            }
         }
     }
 
@@ -350,7 +336,6 @@ fun HomeScreen(
 // ─────────────────────────────────────────────────────────────────────────────
 // PRIVATE COMPOSABLES
 // ─────────────────────────────────────────────────────────────────────────────
-
 private fun formatSeconds(seconds: Int): String {
     val h = seconds / 3600
     val m = (seconds % 3600) / 60
@@ -358,29 +343,37 @@ private fun formatSeconds(seconds: Int): String {
 }
 
 @Composable
-private fun TimerSection(
-    totalSeconds: Int,
-    timerState: TimerState
-) {
+private fun SubjectBadge(name: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .height(36.dp)
+            .clip(ShapePill)
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithBorderSubtle, ShapePill)
+            .padding(horizontal = 14.dp)
+    ) {
+        Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = ZenithAmber, modifier = Modifier.size(14.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = name,
+            style = MaterialTheme.typography.labelLarge,
+            color = ZenithSilver,
+            maxLines = 1,
+            modifier = Modifier.widthIn(max = 140.dp)
+        )
+    }
+}
+
+// The aura keeps its particles around the digits.
+@Composable
+private fun TimerSection(totalSeconds: Int, timerState: TimerState, stage: Dp = 300.dp, digits: Int = 60) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier         = Modifier
-            .fillMaxWidth()
-            .height(160.dp)
+        modifier = Modifier.fillMaxWidth().height(stage)
     ) {
-        // Living Aura Particles (Orbiting stars & shimmering dots)
-        TimerAura(
-            modifier   = Modifier.fillMaxSize(),
-            timerState = timerState,
-            size       = 160.dp
-        )
-
-        // Tabular Figure Timer Display — fontSize = 52 to ensure 00:00:00 NEVER clips
-        TimerDisplay(
-            totalSeconds = totalSeconds,
-            fontSize     = 52,
-            color        = ZenithPlatinum
-        )
+        TimerAura(modifier = Modifier.fillMaxSize(), timerState = timerState, size = stage)
+        TimerDisplay(totalSeconds = totalSeconds, fontSize = digits, color = ZenithPlatinum, fontWeight = FontWeight.ExtraLight)
     }
 }
 
@@ -390,143 +383,80 @@ private fun TimerControls(
     onStart:    () -> Unit,
     onPause:    () -> Unit,
     onResume:   () -> Unit,
-    onStop:     () -> Unit
+    onStop:     () -> Unit,
+    onFocus:    () -> Unit,
+    large:      Boolean = false
 ) {
+    val small = if (large) 52.dp else 48.dp
+    val big = if (large) 76.dp else 72.dp
     Row(
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment     = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(if (large) 22.dp else 20.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         when (timerState) {
-            TimerState.IDLE -> {
-                ZenithPrimaryIconButton(
-                    label   = "Start Session",
-                    icon    = Icons.Rounded.PlayArrow,
-                    onClick = onStart
+            TimerState.IDLE -> RoundControl(
+                icon = Icons.Rounded.PlayArrow, label = stringResource(R.string.home_start),
+                size = big, style = RoundControlStyle.Primary, onClick = onStart
+            )
+            else -> {
+                RoundControl(
+                    icon = Icons.Rounded.FitScreen, label = stringResource(R.string.home_focus_mode),
+                    size = small, style = RoundControlStyle.Secondary, onClick = onFocus,
+                    enabled = timerState == TimerState.RUNNING
                 )
-            }
-            TimerState.RUNNING -> {
-                ZenithSecondaryIconButton(
-                    label   = "Stop",
-                    icon    = Icons.Rounded.Stop,
-                    onClick = onStop
-                )
-                ZenithPrimaryIconButton(
-                    label   = "Pause",
-                    icon    = Icons.Rounded.Pause,
-                    onClick = onPause
-                )
-            }
-            TimerState.PAUSED -> {
-                ZenithSecondaryIconButton(
-                    label   = "Stop",
-                    icon    = Icons.Rounded.Stop,
-                    onClick = onStop
-                )
-                ZenithPrimaryIconButton(
-                    label   = "Resume",
-                    icon    = Icons.Rounded.PlayArrow,
-                    onClick = onResume
+                if (timerState == TimerState.RUNNING) {
+                    RoundControl(
+                        icon = Icons.Rounded.Pause, label = stringResource(R.string.home_pause),
+                        size = big, style = RoundControlStyle.Primary, onClick = onPause
+                    )
+                } else {
+                    RoundControl(
+                        icon = Icons.Rounded.PlayArrow, label = stringResource(R.string.home_resume),
+                        size = big, style = RoundControlStyle.Primary, onClick = onResume
+                    )
+                }
+                RoundControl(
+                    icon = Icons.Rounded.Stop, label = stringResource(R.string.home_stop),
+                    size = small, style = RoundControlStyle.Destructive, onClick = onStop
                 )
             }
         }
     }
 }
 
+private enum class RoundControlStyle { Primary, Secondary, Destructive }
+
 @Composable
-private fun ZenithPrimaryIconButton(
-    label: String,
+private fun RoundControl(
     icon: ImageVector,
-    onClick: () -> Unit
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50.dp))
-            .background(ZenithPlatinum)
-            .clickable { onClick() }
-            .padding(horizontal = 28.dp, vertical = 13.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector        = icon,
-                contentDescription = null,
-                tint               = ZenithBlack,
-                modifier           = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text          = label,
-                fontSize      = 15.sp,
-                fontWeight    = FontWeight.Medium,
-                color         = ZenithBlack,
-                letterSpacing = 0.4.sp
-            )
-        }
-    }
-}
-
-@Composable
-private fun ZenithSecondaryIconButton(
     label: String,
-    icon: ImageVector,
-    onClick: () -> Unit
+    size: Dp,
+    style: RoundControlStyle,
+    onClick: () -> Unit,
+    enabled: Boolean = true
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50.dp))
-            .border(1.dp, ZenithBorderMid, RoundedCornerShape(50.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 22.dp, vertical = 13.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector        = icon,
-                contentDescription = null,
-                tint               = ZenithSilver,
-                modifier           = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text          = label,
-                fontSize      = 15.sp,
-                fontWeight    = FontWeight.Normal,
-                color         = ZenithSilver,
-                letterSpacing = 0.4.sp
-            )
-        }
+    val tint = when (style) {
+        RoundControlStyle.Primary -> ZenithBlack
+        RoundControlStyle.Secondary -> ZenithSilver
+        RoundControlStyle.Destructive -> ZenithRose
     }
-}
-
-@Composable
-private fun FocusButton(onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(50.dp))
-            .border(1.dp, ZenithBorderMid, RoundedCornerShape(50.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null
-            ) { onClick() }
-            .padding(horizontal = 22.dp, vertical = 8.dp)
+            .size(size)
+            .alpha(if (enabled) 1f else 0.38f)
+            .clip(CircleShape)
+            .then(
+                when (style) {
+                    RoundControlStyle.Primary -> Modifier.background(ZenithPlatinum, CircleShape)
+                    RoundControlStyle.Secondary -> Modifier.border(1.dp, ZenithBorderMid, CircleShape)
+                    RoundControlStyle.Destructive -> Modifier.border(1.dp, ZenithRose.copy(alpha = 0.55f), CircleShape)
+                }
+            )
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector        = Icons.Rounded.FitScreen,
-                contentDescription = null,
-                tint               = ZenithSilver,
-                modifier           = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text          = "Fullscreen Focus",
-                fontSize      = 12.sp,
-                fontWeight    = FontWeight.Light,
-                color         = ZenithSilver,
-                letterSpacing = 1.2.sp
-            )
-        }
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (size > 60.dp) 30.dp else 22.dp))
     }
 }
 
@@ -539,116 +469,82 @@ private fun CategorySelector(
     onAddClick: () -> Unit,
     onDeleteRequest: (Category) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text          = "SELECT SUBJECT",
-            fontSize      = 10.sp,
-            fontWeight    = FontWeight.Medium,
-            color         = ZenithMuted,
-            letterSpacing = 1.2.sp,
-            modifier      = Modifier.padding(bottom = 8.dp)
-        )
-
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding        = PaddingValues(horizontal = 2.dp)
-        ) {
-            items(
-                items = categories,
-                key   = { it.id }
-            ) { category ->
-                CategoryChip(
-                    label        = category.name,
-                    isSelected   = category.name == selectedCategory,
-                    timerRunning = timerRunning,
-                    onClick      = { onCategorySelect(category.name) },
-                    onLongPress  = { onDeleteRequest(category) }
-                )
-            }
-
-            item {
-                AddCategoryChip(onClick = onAddClick)
-            }
+    LazyRow(modifier = Modifier.fillMaxWidth()) {
+        items(items = categories, key = { it.id }) { category ->
+            CategoryChip(
+                label       = category.name,
+                isSelected  = category.name == selectedCategory,
+                locked      = timerRunning,
+                onClick     = { onCategorySelect(category.name) },
+                onLongPress = { onDeleteRequest(category) }
+            )
         }
+        item { AddCategoryChip(onClick = onAddClick, enabled = !timerRunning) }
     }
 }
 
+// 36 dp pill inside a 48 dp tap area. Long press asks to delete the subject.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CategoryChip(
     label: String,
     isSelected: Boolean,
-    timerRunning: Boolean,
+    locked: Boolean,
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(50.dp))
-            .background(
-                if (isSelected) ZenithSurfaceVar else Color.Transparent
-            )
-            .border(
-                width = 1.dp,
-                color = if (isSelected) ZenithBorderStrong else ZenithBorderMid,
-                shape = RoundedCornerShape(50.dp)
-            )
+            .alpha(if (locked) 0.45f else 1f)
+            .minimumInteractiveComponentSize()
             .combinedClickable(
-                onClick     = { if (!timerRunning) onClick() },
+                role = Role.Tab,
+                onClick = { if (!locked) onClick() },
                 onLongClick = onLongPress
             )
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics { selected = isSelected }
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (isSelected) {
-                Box(
-                    modifier = Modifier
-                        .size(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(ZenithAmber)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-            }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .height(36.dp)
+                .clip(ShapePill)
+                .background(if (isSelected) ZenithPlatinum else Color.Transparent, ShapePill)
+                .then(if (isSelected) Modifier else Modifier.border(1.dp, ZenithBorderMid, ShapePill))
+                .padding(horizontal = ZenithSpacing.lg)
+        ) {
             Text(
-                text       = label.take(14) + if (label.length > 14) "…" else "",
-                fontSize   = 13.sp,
-                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
-                color      = if (isSelected) ZenithPlatinum else ZenithSilver,
-                maxLines   = 1
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isSelected) ZenithBlack else ZenithSilver,
+                maxLines = 1
             )
         }
     }
 }
 
 @Composable
-private fun AddCategoryChip(onClick: () -> Unit) {
+private fun AddCategoryChip(onClick: () -> Unit, enabled: Boolean) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .clip(RoundedCornerShape(50.dp))
-            .background(Color.Transparent)
-            .border(
-                width = 1.dp,
-                color = ZenithBorderMid,
-                shape = RoundedCornerShape(50.dp)
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .alpha(if (enabled) 1f else 0.45f)
+            .minimumInteractiveComponentSize()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(ShapePill)
+                .border(1.dp, ZenithBorderMid, ShapePill)
+        ) {
             Icon(
-                imageVector        = Icons.Rounded.Add,
-                contentDescription = null,
-                tint               = ZenithSilver,
-                modifier           = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text       = "Add",
-                fontSize   = 13.sp,
-                fontWeight = FontWeight.Normal,
-                color      = ZenithSilver
+                Icons.Rounded.Add,
+                contentDescription = stringResource(R.string.home_add_subject),
+                tint = ZenithSilver,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
@@ -666,39 +562,21 @@ private fun DeleteCategoryDialog(
         containerColor    = ZenithSurface,
         titleContentColor = ZenithPlatinum,
         textContentColor  = ZenithSilver,
-        title = {
-            Text(
-                text       = "Delete \"$categoryName\"?",
-                fontSize   = 17.sp,
-                fontWeight = FontWeight.Light
-            )
-        },
+        title = { Text(stringResource(R.string.home_delete_subject_title, categoryName), style = MaterialTheme.typography.titleLarge) },
         text = {
             Text(
-                text     = if (isDefault)
-                    "This is a default category. Your past sessions will remain in your history."
-                else
-                    "Your past sessions in this category will remain in your history.",
-                fontSize = 14.sp,
-                color    = ZenithSilver
+                stringResource(if (isDefault) R.string.home_delete_subject_default else R.string.home_delete_subject_custom),
+                style = MaterialTheme.typography.bodyMedium,
+                color = ZenithSilver
             )
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(
-                    text  = "Delete",
-                    color = ZenithRose,
-                    fontWeight = FontWeight.Medium
-                )
+                Text(stringResource(R.string.home_delete), color = ZenithRose, fontWeight = FontWeight.Medium)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(
-                    text  = "Cancel",
-                    color = ZenithSilver
-                )
-            }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = ZenithSilver) }
         }
     )
 }
@@ -708,7 +586,7 @@ private fun DeleteCategoryDialog(
 private fun GoalStrip(progress: com.example.zenith.domain.goals.GoalProgress) {
     val studiedMin = progress.studiedSeconds / 60
     val goalMin = progress.goalSeconds / 60
-    val description = androidx.compose.ui.res.stringResource(
+    val description = stringResource(
         if (progress.isMet) R.string.goal_strip_a11y_met else R.string.goal_strip_a11y, studiedMin, goalMin
     )
     val ringColor = if (progress.isMet) ZenithEmerald else ZenithAmber
@@ -716,58 +594,54 @@ private fun GoalStrip(progress: com.example.zenith.domain.goals.GoalProgress) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(ShapeMedium)
             .background(ZenithSurfaceVar)
-            .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(16.dp))
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .border(1.dp, ZenithBorderSubtle, ShapeMedium)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
             .semantics(mergeDescendants = true) { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        androidx.compose.foundation.Canvas(modifier = Modifier.size(22.dp)) {
-            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round
-            )
-            drawArc(color = ZenithBorderMid, startAngle = 0f, sweepAngle = 360f, useCenter = false, style = stroke)
-            drawArc(color = ringColor, startAngle = -90f, sweepAngle = 360f * progress.fraction, useCenter = false, style = stroke)
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(28.dp)) {
+            val stroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
+            val inset = 1.75.dp.toPx()
+            val arcSize = Size(size.width - 2 * inset, size.height - 2 * inset)
+            val topLeft = Offset(inset, inset)
+            drawArc(ZenithBorderMid, 0f, 360f, false, topLeft, arcSize, style = stroke)
+            drawArc(ringColor, -90f, 360f * progress.fraction, false, topLeft, arcSize, style = stroke)
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = androidx.compose.ui.res.stringResource(
+            text = stringResource(
                 if (progress.isMet) R.string.goal_strip_met else R.string.goal_strip_progress,
                 if (progress.isMet) goalMin else studiedMin,
                 goalMin
             ),
-            fontSize = 13.sp,
-            color = if (progress.isMet) ZenithEmerald else ZenithSilver
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (progress.isMet) ZenithEmerald else ZenithSilver,
+            modifier = Modifier.weight(1f)
         )
+        if (!progress.isMet) {
+            Text(
+                text = stringResource(R.string.home_goal_to_go, (goalMin - studiedMin).coerceAtLeast(0)),
+                style = MaterialTheme.typography.bodySmall,
+                color = ZenithMuted
+            )
+        }
     }
 }
 
 @Composable
-private fun QuickStats(
-    todaySeconds: Int,
-    weekSeconds: Int,
-    currentStreak: Int
-) {
+private fun QuickStats(todaySeconds: Int, weekSeconds: Int, currentStreak: Int) {
     Row(
-        modifier              = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        StatCard(stringResource(R.string.home_stat_today), formatSeconds(todaySeconds), Modifier.weight(1f))
+        StatCard(stringResource(R.string.home_stat_week), formatSeconds(weekSeconds), Modifier.weight(1f))
         StatCard(
-            label    = "Today",
-            value    = formatSeconds(todaySeconds),
-            modifier = Modifier.weight(1f)
-        )
-        StatCard(
-            label    = "This Week",
-            value    = formatSeconds(weekSeconds),
-            modifier = Modifier.weight(1f)
-        )
-        StatCard(
-            label      = "Streak",
-            value      = "$currentStreak Days",
-            icon       = Icons.Rounded.LocalFireDepartment,
-            modifier   = Modifier.weight(1f),
+            label = stringResource(R.string.home_stat_streak),
+            value = pluralStringResource(R.plurals.home_streak_days, currentStreak, currentStreak),
+            modifier = Modifier.weight(1f),
             valueColor = ZenithAmber
         )
     }
@@ -778,46 +652,158 @@ private fun StatCard(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
     valueColor: Color = ZenithPlatinum
 ) {
-    Box(
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(ZenithSurfaceVar)
-            .border(1.dp, ZenithBorderSubtle, RoundedCornerShape(16.dp))
-            .padding(vertical = 14.dp, horizontal = 10.dp)
+            .clip(ShapeMedium)
+            .background(ZenithSurface)
+            .border(1.dp, ZenithBorderSubtle, ShapeMedium)
+            .padding(vertical = 14.dp, horizontal = 8.dp)
+            .semantics(mergeDescendants = true) {}
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(
-                verticalAlignment     = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector        = icon,
-                        contentDescription = null,
-                        tint               = valueColor,
-                        modifier           = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                Text(
-                    text       = value,
-                    fontSize   = 15.sp,
-                    fontWeight = FontWeight.Light,
-                    color      = valueColor,
-                    textAlign  = TextAlign.Center
-                )
-            }
-            Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Light),
+            color = valueColor,
+            textAlign = TextAlign.Center
+        )
+        Text(label, style = MaterialTheme.typography.bodySmall, color = ZenithMuted, textAlign = TextAlign.Center)
+    }
+}
+
+// Tablets and landscape: the timer takes the stage, the numbers for the day sit in a side panel.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TabletHome(
+    modifier: Modifier,
+    timerState: TimerState,
+    totalSeconds: Int,
+    selectedCategory: String,
+    categories: List<Category>,
+    goalProgress: com.example.zenith.domain.goals.GoalProgress,
+    todaySeconds: Int,
+    weekSeconds: Int,
+    currentStreak: Int,
+    onStart: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onStop: () -> Unit,
+    onFocus: () -> Unit,
+    onCategorySelect: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onDeleteRequest: (Category) -> Unit
+) {
+    Row(modifier = modifier.fillMaxSize().background(ZenithBlack).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)
+        ) {
             Text(
-                text          = label,
-                fontSize      = 10.sp,
-                color         = ZenithMuted,
-                letterSpacing = 0.8.sp,
-                textAlign     = TextAlign.Center,
-                modifier      = Modifier.fillMaxWidth()
+                text = stringResource(
+                    when (timerState) {
+                        TimerState.IDLE    -> R.string.home_status_idle
+                        TimerState.RUNNING -> R.string.home_status_running
+                        TimerState.PAUSED  -> R.string.home_status_paused
+                    }
+                ) + " · " + selectedCategory.uppercase(),
+                style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 3.sp),
+                color = ZenithAmber
+            )
+            TimerSection(totalSeconds = totalSeconds, timerState = timerState, stage = 380.dp, digits = 68)
+            TimerControls(
+                timerState = timerState,
+                onStart = onStart, onPause = onPause, onResume = onResume, onStop = onStop, onFocus = onFocus,
+                large = true
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .width(320.dp)
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 8.dp, end = 32.dp, top = 32.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+        ) {
+            GoalCard(goalProgress)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatCard(stringResource(R.string.home_stat_today), formatSeconds(todaySeconds), Modifier.weight(1f))
+                StatCard(stringResource(R.string.home_stat_week), formatSeconds(weekSeconds), Modifier.weight(1f))
+            }
+            StatCard(
+                label = stringResource(R.string.home_stat_streak),
+                value = pluralStringResource(R.plurals.home_streak_days, currentStreak, currentStreak),
+                modifier = Modifier.fillMaxWidth(),
+                valueColor = ZenithAmber
+            )
+            Text(
+                text = stringResource(
+                    if (timerState == TimerState.IDLE) R.string.home_subject_label else R.string.home_subject_label_locked
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = ZenithMuted,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            FlowRow {
+                categories.forEach { category ->
+                    CategoryChip(
+                        label       = category.name,
+                        isSelected  = category.name == selectedCategory,
+                        locked      = timerState != TimerState.IDLE,
+                        onClick     = { onCategorySelect(category.name) },
+                        onLongPress = { onDeleteRequest(category) }
+                    )
+                }
+                AddCategoryChip(onClick = onAddClick, enabled = timerState == TimerState.IDLE)
+            }
+        }
+    }
+}
+
+// Bigger goal ring with the numbers beside it.
+@Composable
+private fun GoalCard(progress: com.example.zenith.domain.goals.GoalProgress) {
+    val studiedMin = progress.studiedSeconds / 60
+    val goalMin = progress.goalSeconds / 60
+    val description = stringResource(
+        if (progress.isMet) R.string.goal_strip_a11y_met else R.string.goal_strip_a11y, studiedMin, goalMin
+    )
+    val ringColor = if (progress.isMet) ZenithEmerald else ZenithAmber
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithBorderSubtle, shape)
+            .padding(20.dp)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+    ) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.size(72.dp)) {
+            val stroke = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+            val inset = 3.5.dp.toPx()
+            val arcSize = Size(size.width - 2 * inset, size.height - 2 * inset)
+            val topLeft = Offset(inset, inset)
+            drawArc(ZenithBorderMid, 0f, 360f, false, topLeft, arcSize, style = stroke)
+            drawArc(ringColor, -90f, 360f * progress.fraction, false, topLeft, arcSize, style = stroke)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.home_goal_big, studiedMin, goalMin),
+                style = MaterialTheme.typography.headlineSmall,
+                color = ZenithPlatinum
+            )
+            Text(
+                text = if (progress.isMet) stringResource(R.string.home_goal_reached)
+                else stringResource(R.string.home_goal_caption, (goalMin - studiedMin).coerceAtLeast(0)),
+                style = MaterialTheme.typography.bodySmall,
+                color = ZenithSilver
             )
         }
     }

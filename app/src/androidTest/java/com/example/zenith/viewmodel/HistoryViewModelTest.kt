@@ -40,8 +40,9 @@ class HistoryViewModelTest {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
         owner = FakeOwner("alice")
         scheduler = CountingScheduler()
-        val repo = StudyRepository(db, owner, FakeCurrentDate(LocalDate.now()))
-        vm = HistoryViewModel(repo, scheduler)
+        val date = FakeCurrentDate(LocalDate.now())
+        val repo = StudyRepository(db, owner, date)
+        vm = HistoryViewModel(repo, scheduler, date)
     }
 
     @After
