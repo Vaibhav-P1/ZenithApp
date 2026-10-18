@@ -1,94 +1,79 @@
 package com.example.zenith.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.example.zenith.R
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ZENITH TYPOGRAPHY
 //
-// We use the system default (sans-serif) here so you don't need to bundle
-// a font file right now. When you want Inter or DM Sans, replace
-// FontFamily.Default with your custom FontFamily and add the .ttf to res/font/.
+// Two faces, both open-licence font files bundled in res/font (licences in assets/licenses):
+//   • Manrope (variable weight) for everything you read.
+//   • Michroma, an extended squared face close to the wordmark's letters, for the timer.
+// Rule: nothing in the app is smaller than 12 sp (see DesignTokensTest).
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Later you'll replace this with:
-// val InterFamily = FontFamily(
-//     Font(R.font.inter_thin,       FontWeight.Thin),
-//     Font(R.font.inter_light,      FontWeight.Light),
-//     Font(R.font.inter_regular,    FontWeight.Normal),
-//     Font(R.font.inter_medium,     FontWeight.Medium),
-//     Font(R.font.inter_semibold,   FontWeight.SemiBold),
-// )
+@OptIn(ExperimentalTextApi::class)
+private fun manrope(weight: FontWeight) = Font(
+    resId = R.font.manrope,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
+)
 
-private val ZenithFontFamily = FontFamily.Default
+val ZenithBodyFontFamily = FontFamily(
+    manrope(FontWeight.ExtraLight),
+    manrope(FontWeight.Light),
+    manrope(FontWeight.Normal),
+    manrope(FontWeight.Medium),
+    manrope(FontWeight.SemiBold),
+    manrope(FontWeight.Bold)
+)
+
+val ZenithTimerFontFamily = FontFamily(Font(R.font.michroma_regular, FontWeight.Normal))
+
+private val body = ZenithBodyFontFamily
 
 val ZenithTypography = Typography(
 
-    // ── Timer display — the biggest text in the whole app ─────────────
-    // Used for: 02:14:32
-    displayLarge = TextStyle(
-        fontFamily = ZenithFontFamily,
-        fontWeight = FontWeight.Thin,       // thin weight = luxury watch feel
-        fontSize = 72.sp,
-        letterSpacing = 4.sp,
-        lineHeight = 80.sp
-    ),
+    // ── Display: big numbers ──────────────────────────────────────────
+    displayLarge  = TextStyle(fontFamily = body, fontWeight = FontWeight.ExtraLight, fontSize = 68.sp, lineHeight = 76.sp, letterSpacing = (-1).sp),
+    displayMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.ExtraLight, fontSize = 48.sp, lineHeight = 56.sp, letterSpacing = (-0.5).sp),
+    displaySmall  = TextStyle(fontFamily = body, fontWeight = FontWeight.Light,      fontSize = 36.sp, lineHeight = 44.sp),
 
-    // ── Section headers ───────────────────────────────────────────────
-    headlineMedium = TextStyle(
-        fontFamily = ZenithFontFamily,
-        fontWeight = FontWeight.Light,
-        fontSize = 20.sp,
-        letterSpacing = 0.5.sp
-    ),
+    // ── Headlines: screen and section titles ──────────────────────────
+    headlineLarge  = TextStyle(fontFamily = body, fontWeight = FontWeight.Light, fontSize = 28.sp, lineHeight = 36.sp),
+    headlineMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.Light, fontSize = 24.sp, lineHeight = 32.sp),
+    headlineSmall  = TextStyle(fontFamily = body, fontWeight = FontWeight.Light, fontSize = 20.sp, lineHeight = 28.sp),
 
-    // ── Card titles, stat values ──────────────────────────────────────
-    titleLarge = TextStyle(
-        fontFamily = ZenithFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        letterSpacing = 0.sp
-    ),
+    // ── Titles: card titles, list rows, stat values ───────────────────
+    titleLarge  = TextStyle(fontFamily = body, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 24.sp),
+    titleMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp),
+    titleSmall  = TextStyle(fontFamily = body, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
 
-    titleMedium = TextStyle(
-        fontFamily = ZenithFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        letterSpacing = 0.1.sp
-    ),
+    // ── Body ──────────────────────────────────────────────────────────
+    bodyLarge  = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
+    bodySmall  = TextStyle(fontFamily = body, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
 
-    // ── Body text ─────────────────────────────────────────────────────
-    bodyLarge = TextStyle(
-        fontFamily = ZenithFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        letterSpacing = 0.sp,
-        lineHeight = 22.sp
-    ),
+    // ── Labels: chips, buttons, tabs, captions ────────────────────────
+    labelLarge  = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.2.sp),
+    labelMedium = TextStyle(fontFamily = body, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 1.5.sp),
+    labelSmall  = TextStyle(fontFamily = body, fontWeight = FontWeight.Medium,   fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.4.sp)
+)
 
-    bodyMedium = TextStyle(
-        fontFamily = ZenithFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        letterSpacing = 0.sp
-    ),
-
-    // ── Labels, chips, timestamps ─────────────────────────────────────
-    labelLarge = TextStyle(
-        fontFamily = ZenithFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        letterSpacing = 0.8.sp          // slightly spaced = premium feel
-    ),
-
-    labelSmall = TextStyle(
-        fontFamily = ZenithFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 10.sp,
-        letterSpacing = 0.5.sp
-    )
+// The timer in the wordmark's language: wide, flat, squared digits. Tabular so the digits
+// never jitter as they change.
+val ZenithTimerTextStyle = TextStyle(
+    fontFamily = ZenithTimerFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 84.sp,
+    lineHeight = 84.sp,
+    letterSpacing = 2.sp,
+    fontFeatureSettings = "tnum"
 )

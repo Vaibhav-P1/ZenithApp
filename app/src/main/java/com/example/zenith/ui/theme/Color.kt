@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 val ZenithBlack       = Color(0xFF0A0A0B)   // true app background
 val ZenithSurface     = Color(0xFF111113)   // bottom sheets, cards base
 val ZenithSurfaceVar  = Color(0xFF1A1A1E)   // elevated cards, chips
+val ZenithContainerHigh = Color(0xFF222227) // sheets, menus, snackbars (one step above SurfaceVar)
 
 // ── Borders / Dividers ───────────────────────────────────────────────────────
 val ZenithBorderSubtle  = Color(0x12FFFFFF) // 7% white  — resting card border
@@ -22,8 +23,8 @@ val ZenithBorderStrong  = Color(0x40FFFFFF) // 25% white — active border
 
 // ── Primary (Platinum) ───────────────────────────────────────────────────────
 val ZenithPlatinum    = Color(0xFFE8E8F0)   // primary text, active icons, timer
-val ZenithSilver      = Color(0xFFA0A0B0)   // secondary text, inactive icons
-val ZenithMuted       = Color(0xFF7A7A8A)   // hints, placeholders, timestamps
+val ZenithSilver      = Color(0xFFA8A8B8)   // secondary text, inactive icons (8.5:1 on black)
+val ZenithMuted       = Color(0xFF8E8EA0)   // hints, placeholders, timestamps (6:1, meets AA)
 
 // ── Glow / Aura ──────────────────────────────────────────────────────────────
 // These are used on Canvas for the timer's living aura.
