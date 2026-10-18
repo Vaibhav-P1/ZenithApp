@@ -8,18 +8,16 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import android.widget.RemoteViews
+import com.example.zenith.domain.timer.ChipText
 import androidx.core.app.NotificationCompat
 import com.example.zenith.MainActivity
 import com.example.zenith.R
 import com.example.zenith.data.local.entity.ActiveSession
 import com.example.zenith.data.repository.ActiveSessionRepository
-import com.example.zenith.data.repository.FinalizeResult
 import com.example.zenith.data.repository.SessionCompleter
 import com.example.zenith.domain.time.TimeSource
 import com.example.zenith.domain.timer.Clocks
@@ -164,8 +162,7 @@ class StudyTimerService : Service() {
                 }
             }
             is RecoveryDecision.FinalizeAt -> serviceScope.launch {
-                val result = completer.finalizeAt(decision)
-                announceEnded(decision.reason, result)
+                completer.finalizeAt(decision)
                 endService()
             }
             // Nothing running, or too stale for an automatic restart: leave the data alone.
@@ -219,8 +216,7 @@ class StudyTimerService : Service() {
                         s.lastResumeWallMs + (TimerRecovery.MAX_ACTIVE_MS - s.accumulatedActiveMs),
                         InterruptReason.CAP
                     )
-                    val result = completer.finalizeAt(cap)
-                    announceEnded(cap.reason, result)
+                    completer.finalizeAt(cap)
                     endService()
                     break
                 }
@@ -244,17 +240,6 @@ class StudyTimerService : Service() {
     private suspend fun refreshNotification() {
         val session = sessions.current() ?: return
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(session))
-    }
-
-    private fun announceEnded(reason: InterruptReason, result: FinalizeResult) {
-        val saved = result as? FinalizeResult.Saved ?: return
-        val minutes = saved.totalSeconds / 60
-        val text = when (reason) {
-            InterruptReason.CAP -> getString(R.string.session_ended_cap, minutes)
-            InterruptReason.REBOOT -> getString(R.string.session_ended_reboot, minutes)
-            InterruptReason.PROCESS_DEATH -> getString(R.string.session_ended_interrupted, minutes)
-        }
-        postEventNotification(getString(R.string.session_ended_title), text)
     }
 
     private fun postEventNotification(title: String, text: String) {
@@ -292,17 +277,11 @@ class StudyTimerService : Service() {
 
         val elapsedMs = sessions.elapsedMs(session)
         val categoryName = session.category
-
-        val logoBitmap: Bitmap? = try {
-            BitmapFactory.decodeResource(resources, R.drawable.ic_zenith_logo_white)
-        } catch (e: Exception) {
-            null
-        }
+        val pauseResumeLabel = getString(if (isRunning) R.string.notif_action_pause else R.string.notif_action_resume)
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (isRunning) "ZENITH • Focus Session" else "ZENITH • Session Paused")
-            .setContentText("Category: $categoryName")
+            .setContentTitle(getString(if (isRunning) R.string.notif_title_running else R.string.notif_title_paused, categoryName))
             .setContentIntent(openAppPending)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -311,27 +290,50 @@ class StudyTimerService : Service() {
             .setWhen(time.wallMs() - elapsedMs)
             .setShowWhen(isRunning)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(0, if (isRunning) "Pause" else "Resume", pauseResumePending)
-            .addAction(0, "Stop", stopPending)
+            .addAction(0, pauseResumeLabel, pauseResumePending)
+            .addAction(0, getString(R.string.notif_action_stop), stopPending)
 
-        try {
-            val customView = RemoteViews(packageName, R.layout.notification_custom_timer).apply {
-                // The system draws the running time; no per-second notify() is needed.
-                setChronometer(R.id.tvTimer, time.elapsedRealtimeMs() - elapsedMs, null, isRunning)
-                setTextViewText(R.id.tvCategory, "Category: $categoryName")
-                setTextViewText(R.id.btnPauseResume, if (isRunning) "Pause" else "Resume")
-                setOnClickPendingIntent(R.id.btnPauseResume, pauseResumePending)
-                setOnClickPendingIntent(R.id.btnStop, stopPending)
-            }
-            builder.setCustomContentView(customView)
-            builder.setCustomBigContentView(customView)
-        } catch (e: Exception) {
-            Log.w("Zenith", "Could not apply custom RemoteViews: ${e.javaClass.simpleName}")
+        if (Build.VERSION.SDK_INT >= PromotedOngoing.MIN_SDK) {
+            // Android 16 status-bar chip: a promoted notification cannot use a custom card.
+            PromotedOngoing.request(builder)
+        } else {
+            val chronoBase = time.elapsedRealtimeMs() - elapsedMs
+            builder.setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            builder.setCustomContentView(sessionCard(R.layout.notification_session_collapsed, isRunning, categoryName, chronoBase, collapsed = true))
+            builder.setCustomBigContentView(
+                sessionCard(R.layout.notification_session_expanded, isRunning, categoryName, chronoBase, collapsed = false).apply {
+                    setTextViewText(R.id.tvPauseResume, pauseResumeLabel)
+                    setImageViewResource(R.id.ivPauseResume, if (isRunning) R.drawable.ic_notif_pause else R.drawable.ic_notif_play)
+                    setOnClickPendingIntent(R.id.btnPauseResume, pauseResumePending)
+                    setOnClickPendingIntent(R.id.btnStop, stopPending)
+                }
+            )
         }
 
-        if (logoBitmap != null) builder.setLargeIcon(logoBitmap)
-        return builder.build()
+        val notification = builder.build()
+        return if (Build.VERSION.SDK_INT >= PromotedOngoing.MIN_SDK && !isRunning) {
+            PromotedOngoing.withChipText(this, notification, ChipText.of((elapsedMs / 1000).toInt()))
+        } else notification
     }
+
+    // The card shared by both sizes. The system draws the running time; no per-second notify() is needed.
+    private fun sessionCard(layout: Int, isRunning: Boolean, subject: String, chronoBase: Long, collapsed: Boolean): RemoteViews =
+        RemoteViews(packageName, layout).apply {
+            setTextViewText(R.id.tvSubject, subject)
+            setTextViewText(
+                R.id.tvState,
+                getString(
+                    when {
+                        !isRunning -> R.string.notif_state_paused
+                        collapsed -> R.string.notif_state_focus_session
+                        else -> R.string.notif_state_focus
+                    }
+                )
+            )
+            setTextColor(R.id.tvState, if (isRunning) 0xFF8E8EA0.toInt() else 0xFFF5A623.toInt())
+            setChronometer(R.id.tvTimer, chronoBase, null, isRunning)
+            setTextColor(R.id.tvTimer, if (isRunning) 0xFFE8E8F0.toInt() else 0x73E8E8F0)
+        }
 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(

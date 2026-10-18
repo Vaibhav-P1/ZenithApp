@@ -29,4 +29,13 @@ object HistoryGrouping {
             .groupBy { it.first.date }
             .map { (date, sessions) -> HistoryDay(date, sessions.sortedByDescending { it.startTime }) }
             .sortedByDescending { it.date }
+
+    /** Only the sessions of one subject (null keeps all); days left empty are dropped and totals follow. */
+    fun filterByCategory(days: List<HistoryDay>, category: String?): List<HistoryDay> {
+        if (category == null) return days
+        return days.mapNotNull { day ->
+            val kept = day.sessions.filter { it.category == category }
+            if (kept.isEmpty()) null else HistoryDay(day.date, kept)
+        }
+    }
 }

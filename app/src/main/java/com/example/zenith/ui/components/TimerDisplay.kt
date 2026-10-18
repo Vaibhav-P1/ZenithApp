@@ -11,8 +11,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import com.example.zenith.R
+import com.example.zenith.ui.theme.ZenithBodyFontFamily
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -23,6 +27,22 @@ import androidx.compose.ui.unit.sp
 // Fully responsive, normalized against system font scaling to prevent clipping
 // ─────────────────────────────────────────────────────────────────────────────
 
+private const val MAX_TIMER_FONT_SCALE = 1.15f
+
+// "1 hour 2 minutes 3 seconds" for screen readers; hours are left out when zero.
+@Composable
+fun timerSpokenText(totalSeconds: Int): String {
+    val h = totalSeconds / 3600
+    val m = (totalSeconds % 3600) / 60
+    val s = totalSeconds % 60
+    val parts = buildList {
+        if (h > 0) add(pluralStringResource(R.plurals.timer_hours, h, h))
+        add(pluralStringResource(R.plurals.timer_minutes, m, m))
+        add(pluralStringResource(R.plurals.timer_seconds, s, s))
+    }
+    return parts.joinToString(" ")
+}
+
 @Composable
 fun TimerDisplay(
     totalSeconds: Int,
@@ -32,8 +52,9 @@ fun TimerDisplay(
     fontWeight: FontWeight = FontWeight.Light
 ) {
     val density = LocalDensity.current
-    // Normalize against system font scale setting (prevents clipping on devices with large font scaling)
-    val scaledFontSize = (fontSize.toFloat() / density.fontScale).sp
+    // Follow the user's font scale, but only up to 1.15x so 00:00:00 never clips.
+    val fontScale = density.fontScale
+    val scaledFontSize = (fontSize.toFloat() * minOf(fontScale, MAX_TIMER_FONT_SCALE) / fontScale).sp
 
     val hours   = totalSeconds / 3600
     val minutes = (totalSeconds % 3600) / 60
@@ -46,8 +67,10 @@ fun TimerDisplay(
     val secTens    = seconds / 10
     val secUnits   = seconds % 10
 
+    val spoken = timerSpokenText(totalSeconds)
+
     Row(
-        modifier              = modifier,
+        modifier              = modifier.clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -113,7 +136,7 @@ private fun AnimatedDigit(
                 fontWeight          = fontWeight,
                 letterSpacing       = (-1).sp,
                 color               = color,
-                fontFamily          = FontFamily.Default,
+                fontFamily          = ZenithBodyFontFamily,
                 fontFeatureSettings = "tnum"
             )
         )
@@ -133,7 +156,7 @@ private fun TimerSeparator(
             fontWeight          = fontWeight,
             letterSpacing       = (-1).sp,
             color               = color,
-            fontFamily          = FontFamily.Default,
+            fontFamily          = ZenithBodyFontFamily,
             fontFeatureSettings = "tnum"
         ),
         modifier = Modifier.padding(bottom = 4.dp, start = 1.dp, end = 1.dp)

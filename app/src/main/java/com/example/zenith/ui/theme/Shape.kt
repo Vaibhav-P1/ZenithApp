@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 
 val ZenithShapes = Shapes(
     // Small: chips, badges, small buttons
-    small  = RoundedCornerShape(8.dp),
+    small  = RoundedCornerShape(12.dp),
 
     // Medium: stat cards, category selector
     medium = RoundedCornerShape(16.dp),
@@ -22,11 +22,11 @@ val ZenithShapes = Shapes(
     large  = RoundedCornerShape(24.dp),
 
     // ExtraLarge: full-screen sheets
-    extraLarge = RoundedCornerShape(32.dp)
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 // These are also available as standalone values anywhere in the app
-val ShapeSmall      = RoundedCornerShape(8.dp)
+val ShapeSmall      = RoundedCornerShape(12.dp)
 val ShapeMedium     = RoundedCornerShape(16.dp)
 val ShapeLarge      = RoundedCornerShape(24.dp)
 val ShapePill       = RoundedCornerShape(50.dp)   // fully rounded — chips, nav items

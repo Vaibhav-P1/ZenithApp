@@ -33,11 +33,14 @@ fun ZenithNavGraph(
         composable(route = Screen.Leaderboard.route) {
             LeaderboardScreen()
         }
-//        composable(route = Screen.Leaderboard.route) {
-//            AchievementsScreen()       // ← Achievements on the trophy tab
-//        }
         composable(route = Screen.Profile.route) {
-            ProfileScreen(onNavigateToHistory = { navController.navigate(HistoryRoute.ROUTE) })
+            ProfileScreen(
+                onNavigateToHistory = { navController.navigate(HistoryRoute.ROUTE) },
+                onNavigateToAchievements = { navController.navigate(AchievementsRoute.ROUTE) }
+            )
+        }
+        composable(route = AchievementsRoute.ROUTE) {
+            AchievementsScreen(onBack = { navController.popBackStack() })
         }
         composable(route = HistoryRoute.ROUTE) {
             HistoryScreen(onBack = { navController.popBackStack() })

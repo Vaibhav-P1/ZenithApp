@@ -9,6 +9,7 @@ import com.example.zenith.domain.history.HistoryDay
 import com.example.zenith.domain.history.HistoryGrouping
 import com.example.zenith.domain.history.LoggedSession
 import com.example.zenith.domain.sync.SyncScheduler
+import com.example.zenith.domain.time.CurrentDate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import javax.inject.Inject
 
 // History: the signed-in account's sessions grouped by day, with delete (undoable), category
@@ -25,12 +27,17 @@ import javax.inject.Inject
 @HiltViewModel
 class HistoryViewModel @Inject constructor(
     private val repository: StudyRepository,
-    private val syncScheduler: SyncScheduler
+    private val syncScheduler: SyncScheduler,
+    currentDate: CurrentDate
 ) : ViewModel() {
 
     val days: StateFlow<List<HistoryDay>> = repository.getAllSessions()
         .map(HistoryGrouping::group)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Today's date, so day headers can say "Today" and "Yesterday"; follows midnight. */
+    val today: StateFlow<LocalDate> = currentDate.today
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), currentDate.now())
 
     val categories: StateFlow<List<Category>> = repository.getAllCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

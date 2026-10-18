@@ -2,11 +2,13 @@ package com.example.zenith.ui.theme
 
 import android.app.Activity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.core.view.WindowCompat
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -42,9 +44,21 @@ private val ZenithColorScheme = darkColorScheme(
     error               = ZenithRose,
     onError             = ZenithBlack,
 
+    // Accent = Amber (the timer, streaks and goals; nothing else)
+    tertiary            = ZenithAmber,
+    onTertiary          = ZenithBlack,
+
+    // Tonal surface steps, so Material components stay on-palette
+    surfaceContainerLowest  = ZenithBlack,
+    surfaceContainerLow     = ZenithSurface,
+    surfaceContainer        = ZenithSurfaceVar,
+    surfaceContainerHigh    = ZenithContainerHigh,
+    surfaceContainerHighest = ZenithContainerHigh,
+    scrim                   = ZenithBlack,
+
     // Outlines (card borders, dividers)
-    outline             = ZenithBorderSubtle,
-    outlineVariant      = ZenithBorderMid,
+    outline             = ZenithBorderMid,
+    outlineVariant      = ZenithBorderSubtle,
 )
 
 @Composable
@@ -52,12 +66,12 @@ fun ZenithTheme(content: @Composable () -> Unit) {
 
     val view = LocalView.current
 
-    // Make status bar and nav bar fully transparent so our UI bleeds edge-to-edge
+    // System bars are painted the app background colour so there is no seam with the content,
+    // with light icons (the app is dark-only). MainActivity enables edge-to-edge.
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
 
-            // Transparent bars — our content draws behind them
             window.statusBarColor  = ZenithBlack.toArgb()
             window.navigationBarColor = ZenithBlack.toArgb()
 
@@ -72,6 +86,10 @@ fun ZenithTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = ZenithColorScheme,
         typography  = ZenithTypography,
-        content     = content
-    )
+        shapes      = ZenithShapes
+    ) {
+        // Every Text inherits our body font, even where a screen only sets a size or weight.
+        // Only the family is set here, so sizes and line heights stay under each Text's control.
+        ProvideTextStyle(TextStyle(fontFamily = ZenithBodyFontFamily), content)
+    }
 }

@@ -4,9 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.zenith.data.local.dao.CategoryTotal
 import com.example.zenith.data.local.entity.StudySession
+import com.example.zenith.data.repository.AchievementsProvider
 import com.example.zenith.data.repository.GoalRepository
 import com.example.zenith.data.repository.StudyRepository
 import com.example.zenith.domain.goals.DailyGoalLimits
+import com.example.zenith.domain.stats.DayReports
+import com.example.zenith.domain.stats.StripDay
 import kotlinx.coroutines.launch
 import com.example.zenith.domain.time.PeriodKeys
 import com.example.zenith.domain.time.StreakCalculator
@@ -23,7 +26,8 @@ import javax.inject.Inject
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     private val repository: StudyRepository,
-    private val goalRepository: GoalRepository
+    private val goalRepository: GoalRepository,
+    achievementsProvider: AchievementsProvider
 ) : ViewModel() {
 
     private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
@@ -81,6 +85,21 @@ class ProfileViewModel @Inject constructor(
     val totalSessions: StateFlow<Int> = repository.getAllSessions()
         .map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    /** Unlocked achievements out of all of them: drives the level shown next to the avatar. */
+    val achievementsUnlocked: StateFlow<Int> = achievementsProvider.achievements
+        .map { list -> list.count { it.isUnlocked } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val achievementsTotal: StateFlow<Int> = achievementsProvider.achievements
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    /** The last seven days, oldest first, for the small bar chart on the total-focus card. */
+    val lastSevenDays: StateFlow<List<StripDay>> =
+        combine(repository.getAllSessions(), repository.today) { sessions, today ->
+            DayReports.strip(sessions, today, goalSeconds = 0)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // ── Helpers ───────────────────────────────────────────────────────────
 

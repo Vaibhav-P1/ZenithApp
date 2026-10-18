@@ -1,41 +1,60 @@
 package com.example.zenith.ui.screens.leaderboard
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.zenith.R
+import com.example.zenith.domain.leaderboard.BoardWindow
+import com.example.zenith.domain.leaderboard.RankGap
 import com.example.zenith.domain.model.LeaderboardEntry
 import com.example.zenith.domain.model.LeaderboardPeriod
+import com.example.zenith.ui.components.ZenithSegmentedControl
 import com.example.zenith.ui.theme.*
+import com.example.zenith.ui.util.formatDuration
 import com.example.zenith.viewmodel.LeaderboardViewModel
-import androidx.compose.material3.CircularProgressIndicator
 
 // ─────────────────────────────────────────────────────────────────────────────
-// LeaderboardScreen
-//
-// What you'll learn:
-//   • LazyColumn — efficient vertical list, only renders visible items
-//   • itemsIndexed — like items but also gives you the index
-//   • Conditional styling — rank 1/2/3 get special treatment
+// LeaderboardScreen — the wrapper reads the view model; LeaderboardContent is stateless so it
+// can be shown with fake data.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Add isLoading to the screen
 @Composable
 fun LeaderboardScreen(
     viewModel: LeaderboardViewModel = hiltViewModel()
@@ -45,197 +64,103 @@ fun LeaderboardScreen(
     val isLoading      by viewModel.isLoading.collectAsStateWithLifecycle()
     val loadError      by viewModel.loadError.collectAsStateWithLifecycle()
 
-    val myEntry = entries.firstOrNull { it.isCurrentUser }
+    LeaderboardContent(
+        period = selectedPeriod,
+        entries = entries,
+        isLoading = isLoading,
+        loadError = loadError,
+        onPeriodSelect = viewModel::onPeriodSelect,
+        onRetry = viewModel::retry
+    )
+}
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ZenithBlack)
+@Composable
+fun LeaderboardContent(
+    period: LeaderboardPeriod,
+    entries: List<LeaderboardEntry>,
+    isLoading: Boolean,
+    loadError: Boolean,
+    onPeriodSelect: (LeaderboardPeriod) -> Unit,
+    onRetry: () -> Unit
+) {
+    val me = entries.firstOrNull { it.isCurrentUser }
+    val window = BoardWindow.of(entries)
+
+    Box(
+        modifier = Modifier.fillMaxSize().background(ZenithBlack),
+        contentAlignment = Alignment.TopCenter
     ) {
-//        Spacer(modifier = Modifier.height(56.dp))
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = ZenithSpacing.gutter)
+                .padding(top = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.leaderboard_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = ZenithPlatinum
+                )
+                Text(
+                    text = stringResource(R.string.leaderboard_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ZenithMuted
+                )
+            }
 
-        val statusBarHeight = WindowInsets.statusBars
-            .asPaddingValues()
-            .calculateTopPadding()
-
-        Spacer(modifier = Modifier.height(statusBarHeight + 16.dp))
-
-        Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-            Text(
-                text          = "Leaderboard",
-                fontSize      = 22.sp,
-                fontWeight    = FontWeight.Light,
-                color         = ZenithPlatinum,
-                letterSpacing = 0.5.sp
+            ZenithSegmentedControl(
+                options = LeaderboardPeriod.entries,
+                selected = period,
+                label = { stringResource(it.tabLabel()) },
+                onSelect = onPeriodSelect
             )
-            Text(
-                text     = "Real-time global rankings",
-                fontSize = 13.sp,
-                color    = ZenithMuted,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        PeriodTabRow(
-            selectedPeriod = selectedPeriod,
-            onPeriodSelect = viewModel::onPeriodSelect
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        when {
-            // Loading state
-            isLoading -> {
-                Box(
-                    modifier         = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
+            when {
+                isLoading -> CenteredState {
+                    val loading = stringResource(R.string.leaderboard_loading)
                     CircularProgressIndicator(
-                        color       = ZenithPlatinum,
+                        color = ZenithPlatinum,
                         strokeWidth = 1.5.dp,
-                        modifier    = Modifier.size(32.dp)
+                        modifier = Modifier.size(32.dp).semantics { contentDescription = loading }
                     )
                 }
-            }
 
-            // The board could not be loaded: say so and offer a retry (never show it as "empty")
-            loadError -> {
-                Box(
-                    modifier         = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text     = androidx.compose.ui.res.stringResource(com.example.zenith.R.string.leaderboard_error_title),
-                            fontSize = 16.sp,
-                            color    = ZenithSilver
-                        )
-                        Text(
-                            text     = androidx.compose.ui.res.stringResource(com.example.zenith.R.string.leaderboard_error_message),
-                            fontSize = 13.sp,
-                            color    = ZenithMuted,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                        androidx.compose.material3.TextButton(
-                            onClick  = viewModel::retry,
-                            modifier = Modifier.padding(top = 12.dp)
-                        ) {
-                            Text(androidx.compose.ui.res.stringResource(com.example.zenith.R.string.action_retry))
-                        }
+                // Could not load: say so and offer a retry, never show it as "empty".
+                loadError -> CenteredState {
+                    Text(stringResource(R.string.leaderboard_error_title), style = MaterialTheme.typography.titleMedium, color = ZenithSilver, textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.leaderboard_error_message), style = MaterialTheme.typography.bodyMedium, color = ZenithMuted, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+                    TextButton(onClick = onRetry, modifier = Modifier.padding(top = 8.dp)) {
+                        Text(stringResource(R.string.action_retry))
                     }
                 }
-            }
 
-            // Empty state — no one has studied this period yet
-            entries.isEmpty() -> {
-                Box(
-                    modifier         = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text     = "No entries yet",
-                            fontSize = 16.sp,
-                            color    = ZenithSilver
-                        )
-                        Text(
-                            text     = "Complete a session to appear here",
-                            fontSize = 13.sp,
-                            color    = ZenithMuted,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                    }
-                }
-            }
-
-            // Data loaded
-            else -> {
-                myEntry?.let { entry ->
-                    YourRankCard(
-                        entry    = entry,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
-                    Spacer(modifier = Modifier.height(20.dp))
+                entries.isEmpty() -> CenteredState {
+                    Text(stringResource(R.string.leaderboard_empty_title), style = MaterialTheme.typography.titleMedium, color = ZenithSilver)
+                    Text(stringResource(R.string.leaderboard_empty_message), style = MaterialTheme.typography.bodyMedium, color = ZenithMuted, modifier = Modifier.padding(top = 6.dp))
                 }
 
-                LazyColumn(
-                    contentPadding      = PaddingValues(
-                        start  = 24.dp,
-                        end    = 24.dp,
-                        bottom = 32.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    itemsIndexed(entries) { _, entry ->
-                        LeaderboardRow(entry = entry)
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ── Period tabs ───────────────────────────────────────────────────────────────
-
-@Composable
-private fun PeriodTabRow(
-    selectedPeriod: LeaderboardPeriod,
-    onPeriodSelect: (LeaderboardPeriod) -> Unit
-) {
-    LazyColumn(
-        modifier = Modifier.height(40.dp)  // fixed height row
-    ) {
-        item {
-            Row(
-                modifier = Modifier
-                    .padding(horizontal = 24.dp)
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LeaderboardPeriod.entries.forEach { period ->
-                    val isSelected = period == selectedPeriod
-
-                    val bgColor by animateColorAsState(
-                        targetValue   = if (isSelected) ZenithPlatinum
-                        else ZenithSurfaceVar,
-                        animationSpec = tween(200),
-                        label         = "periodBg"
-                    )
-                    val textColor by animateColorAsState(
-                        targetValue   = if (isSelected) ZenithBlack
-                        else ZenithMuted,
-                        animationSpec = tween(200),
-                        label         = "periodText"
-                    )
-
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(bgColor)
-                            .border(
-                                1.dp,
-                                if (isSelected) Color.Transparent
-                                else ZenithBorderSubtle,
-                                RoundedCornerShape(50.dp)
-                            )
-                            .clickable { onPeriodSelect(period) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                else -> {
+                    YourRankCard(me = me, gap = RankGap.of(entries))
+                    LazyColumn(
+                        contentPadding = PaddingValues(bottom = 120.dp),   // clears the floating nav
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        Text(
-                            text = when (period) {
-                                LeaderboardPeriod.DAILY    -> "Today"
-                                LeaderboardPeriod.WEEKLY   -> "Week"
-                                LeaderboardPeriod.MONTHLY  -> "Month"
-                                LeaderboardPeriod.ALL_TIME -> "All Time"
-                            },
-                            fontSize   = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Medium
-                            else FontWeight.Normal,
-                            color      = textColor
-                        )
+                        item {
+                            Text(
+                                text = stringResource(period.topLabel()),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ZenithMuted,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                        items(window.top, key = { it.userId }) { LeaderboardRow(it) }
+                        window.gap?.let { gap -> item { GapMarker(gap) } }
+                        window.me?.let { mine -> item(key = mine.userId) { LeaderboardRow(mine) } }
                     }
                 }
             }
@@ -243,203 +168,175 @@ private fun PeriodTabRow(
     }
 }
 
-// ── Your rank card — highlighted at top ──────────────────────────────────────
-
 @Composable
-private fun YourRankCard(
-    entry: LeaderboardEntry,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(ZenithSurfaceVar)
-            .border(1.dp, ZenithBorderMid, RoundedCornerShape(16.dp))
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment     = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Rank badge
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(50.dp))
-                        .background(ZenithBorderSubtle)
-                ) {
-                    Text(
-                        text       = "#${entry.rank}",
-                        fontSize   = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color      = ZenithPlatinum
-                    )
-                }
-
-                Column {
-                    Text(
-                        text       = "Your rank",
-                        fontSize   = 11.sp,
-                        color      = ZenithMuted
-                    )
-                    Text(
-                        text       = entry.displayName,
-                        fontSize   = 15.sp,
-                        fontWeight = FontWeight.Normal,
-                        color      = ZenithPlatinum
-                    )
-                }
-            }
-
-            Text(
-                text       = formatSeconds(entry.totalSeconds),
-                fontSize   = 16.sp,
-                fontWeight = FontWeight.Light,
-                color      = ZenithPlatinum
-            )
-        }
+private fun CenteredState(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize().padding(bottom = 120.dp), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) { content() }
     }
 }
 
-// ── Single leaderboard row ────────────────────────────────────────────────────
+private fun LeaderboardPeriod.tabLabel() = when (this) {
+    LeaderboardPeriod.DAILY    -> R.string.leaderboard_tab_today
+    LeaderboardPeriod.WEEKLY   -> R.string.leaderboard_tab_week
+    LeaderboardPeriod.MONTHLY  -> R.string.leaderboard_tab_month
+    LeaderboardPeriod.ALL_TIME -> R.string.leaderboard_tab_all_time
+}
+
+private fun LeaderboardPeriod.topLabel() = when (this) {
+    LeaderboardPeriod.DAILY    -> R.string.leaderboard_top_today
+    LeaderboardPeriod.WEEKLY   -> R.string.leaderboard_top_week
+    LeaderboardPeriod.MONTHLY  -> R.string.leaderboard_top_month
+    LeaderboardPeriod.ALL_TIME -> R.string.leaderboard_top_all_time
+}
+
+// ── Your rank: amber outline ─────────────────────────────────────────────────
 
 @Composable
-private fun LeaderboardRow(
-    entry: LeaderboardEntry
-) {
-    // Special treatment for top 3
-    val rankColor = when (entry.rank) {
-        1    -> Color(0xFFFFD700)   // gold
-        2    -> Color(0xFFC0C0C0)   // silver
-        3    -> Color(0xFFCD7F32)   // bronze
-        else -> ZenithMuted
+private fun YourRankCard(me: LeaderboardEntry?, gap: RankGap?) {
+    if (me == null) {
+        // Signed in but not on the board: a hint instead of a rank.
+        Text(
+            text = stringResource(R.string.leaderboard_not_ranked),
+            style = MaterialTheme.typography.bodyMedium,
+            color = ZenithSilver,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(ShapeLarge)
+                .background(ZenithSurfaceVar)
+                .border(1.dp, ZenithBorderSubtle, ShapeLarge)
+                .padding(16.dp)
+        )
+        return
     }
-
-    val containerBg = when {
-        entry.isCurrentUser -> ZenithSurfaceVar
-        entry.rank <= 3     -> ZenithSurfaceVar
-        else                -> Color.Transparent
-    }
-
-    val borderColor = when {
-        entry.isCurrentUser -> ZenithBorderMid
-        entry.rank == 1     -> Color(0xFFFFD700).copy(alpha = 0.3f)
-        entry.rank == 2     -> Color(0xFFC0C0C0).copy(alpha = 0.2f)
-        entry.rank == 3     -> Color(0xFFCD7F32).copy(alpha = 0.2f)
-        else                -> ZenithBorderSubtle
-    }
-
-    Box(
+    val duration = formatDuration(me.totalSeconds)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(containerBg)
-            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .clip(ShapeLarge)
+            .background(ZenithSurfaceVar)
+            .border(1.dp, ZenithAmber.copy(alpha = 0.45f), ShapeLarge)
+            .padding(horizontal = 18.dp, vertical = 16.dp)
     ) {
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment     = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Rank number / medal
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier         = Modifier.width(32.dp)
-                ) {
-                    Text(
-                        text = when (entry.rank) {
-                            1    -> "🥇"
-                            2    -> "🥈"
-                            3    -> "🥉"
-                            else -> "#${entry.rank}"
-                        },
-                        fontSize   = if (entry.rank <= 3) 20.sp else 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color      = rankColor
-                    )
-                }
-
-                // Avatar circle + name
-                Row(
-                    verticalAlignment     = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    // Avatar — first letter of name
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(50.dp))
-                            .background(
-                                if (entry.isCurrentUser) ZenithBorderMid
-                                else ZenithSurfaceVar
-                            )
-                            .border(
-                                1.dp,
-                                if (entry.isCurrentUser) ZenithBorderStrong
-                                else ZenithBorderSubtle,
-                                RoundedCornerShape(50.dp)
-                            )
-                    ) {
-                        Text(
-                            text       = entry.displayName.first().toString(),
-                            fontSize   = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                            color      = if (entry.isCurrentUser) ZenithPlatinum
-                            else ZenithSilver
-                        )
-                    }
-
-                    Column {
-                        Text(
-                            text       = entry.displayName,
-                            fontSize   = 14.sp,
-                            fontWeight = if (entry.isCurrentUser) FontWeight.Medium
-                            else FontWeight.Normal,
-                            color      = if (entry.isCurrentUser) ZenithPlatinum
-                            else ZenithSilver
-                        )
-                        if (entry.isCurrentUser) {
-                            Text(
-                                text     = "you",
-                                fontSize = 10.sp,
-                                color    = ZenithMuted
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Study time
+        Column {
+            Text(stringResource(R.string.leaderboard_your_rank), style = MaterialTheme.typography.labelMedium, color = ZenithAmber, fontWeight = FontWeight.SemiBold)
+            Text("#${me.rank}", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraLight), color = ZenithPlatinum)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(duration, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Light), color = ZenithPlatinum)
             Text(
-                text       = formatSeconds(entry.totalSeconds),
-                fontSize   = 14.sp,
-                fontWeight = FontWeight.Light,
-                color      = if (entry.isCurrentUser) ZenithPlatinum
-                else ZenithSilver
+                text = if (gap != null) stringResource(R.string.leaderboard_to_reach, formatDuration(gap.secondsToReach), gap.nextRank)
+                else stringResource(R.string.leaderboard_you_lead),
+                style = MaterialTheme.typography.bodySmall,
+                color = ZenithSilver
             )
         }
     }
 }
 
+// ── One row ──────────────────────────────────────────────────────────────────
 
+@Composable
+private fun LeaderboardRow(entry: LeaderboardEntry) {
+    val duration = formatDuration(entry.totalSeconds)
+    val description = stringResource(
+        if (entry.isCurrentUser) R.string.leaderboard_row_description_you else R.string.leaderboard_row_description,
+        entry.rank, entry.displayName, duration
+    )
+    val shape = ShapeMedium
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(60.dp)
+            .clip(shape)
+            .background(if (entry.isCurrentUser) Color(0x1AFFFFFF) else ZenithSurface)
+            .border(1.dp, if (entry.isCurrentUser) ZenithAmber.copy(alpha = 0.45f) else ZenithBorderSubtle, shape)
+            .padding(start = 12.dp, end = 16.dp)
+            .clearAndSetSemantics { contentDescription = description }   // one announcement per row
+    ) {
+        RankMark(entry.rank, entry.isCurrentUser)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(36.dp).clip(CircleShape).background(ZenithSurfaceVar).border(1.dp, ZenithBorderMid, CircleShape)
+        ) {
+            Text(
+                text = entry.displayName.firstOrNull()?.uppercase() ?: "?",
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Light),
+                color = ZenithPlatinum
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = entry.displayName,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = ZenithPlatinum,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (entry.isCurrentUser) YouPill()
+        }
+        Text(duration, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Light), color = ZenithPlatinum)
+    }
+}
 
-// ── Formatter ─────────────────────────────────────────────────────────────────
+// #1 filled platinum, #2 and #3 outlined, the rest plain numbers. No medals, no gold/silver/bronze.
+@Composable
+private fun RankMark(rank: Int, isMe: Boolean) {
+    val number = rank.toString()
+    when (rank) {
+        1 -> Box(Modifier.size(32.dp).clip(CircleShape).background(ZenithPlatinum), Alignment.Center) {
+            Text(number, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = ZenithBlack)
+        }
+        2, 3 -> Box(
+            Modifier.size(32.dp).border(1.5.dp, if (rank == 2) ZenithSilver else ZenithMuted, CircleShape),
+            Alignment.Center
+        ) {
+            Text(number, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = ZenithPlatinum)
+        }
+        else -> Box(Modifier.width(32.dp), Alignment.Center) {
+            Text(
+                number,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isMe) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isMe) ZenithPlatinum else ZenithSilver
+            )
+        }
+    }
+}
 
-private fun formatSeconds(seconds: Int): String {
-    val h = seconds / 3600
-    val m = (seconds % 3600) / 60
-    return if (h > 0) "${h}h ${m}m" else "${m}m"
+@Composable
+private fun YouPill() {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(22.dp)
+            .clip(ShapePill)
+            .border(1.dp, ZenithAmber.copy(alpha = 0.5f), ShapePill)
+            .padding(horizontal = 10.dp)
+    ) {
+        Text(stringResource(R.string.leaderboard_you), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = ZenithAmber)
+    }
+}
+
+@Composable
+private fun GapMarker(hidden: IntRange) {
+    val text = if (hidden.first == hidden.last) stringResource(R.string.leaderboard_rank_between_one, hidden.first)
+    else stringResource(R.string.leaderboard_ranks_between, hidden.first, hidden.last)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Spacer(Modifier.weight(1f).height(1.dp).background(ZenithBorderSubtle))
+        Text(text, style = MaterialTheme.typography.labelMedium, color = ZenithMuted)
+        Spacer(Modifier.weight(1f).height(1.dp).background(ZenithBorderSubtle))
+    }
 }

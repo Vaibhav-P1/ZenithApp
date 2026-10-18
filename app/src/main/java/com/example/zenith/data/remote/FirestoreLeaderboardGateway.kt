@@ -122,7 +122,7 @@ class FirestoreLeaderboardGateway @Inject constructor(
                     LeaderboardEntry(
                         rank = index + 1,
                         userId = userId,
-                        displayName = if (isMe) "You" else doc.getString("displayName") ?: "Unknown",
+                        displayName = doc.getString("displayName") ?: "Unknown",
                         totalSeconds = doc.getLong("totalSeconds")?.toInt() ?: 0,
                         isCurrentUser = isMe
                     )

@@ -1,11 +1,13 @@
 package com.example.zenith.ui.navigation
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Leaderboard
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.example.zenith.R
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Screen — sealed class defining every navigation destination in Zenith
@@ -21,31 +23,36 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 sealed class Screen(
     val route: String,
-    val label: String,
+    @StringRes val labelRes: Int,
+    @StringRes val railLabelRes: Int,
     val icon: ImageVector
 ) {
     // The four bottom nav destinations
     data object Home : Screen(
         route = "home",
-        label = "Home",
+        labelRes = R.string.nav_home,
+        railLabelRes = R.string.nav_home,
         icon  = Icons.Outlined.Home
     )
 
     data object Analytics : Screen(
         route = "analytics",
-        label = "Analytics",
+        labelRes = R.string.nav_analytics,
+        railLabelRes = R.string.nav_stats,
         icon  = Icons.Outlined.BarChart
     )
 
     data object Leaderboard : Screen(
         route = "leaderboard",
-        label = "Ranks",
+        labelRes = R.string.nav_ranks,
+        railLabelRes = R.string.nav_ranks,
         icon  = Icons.Outlined.Leaderboard
     )
 
     data object Profile : Screen(
         route = "profile",
-        label = "Profile",
+        labelRes = R.string.nav_profile,
+        railLabelRes = R.string.nav_profile,
         icon  = Icons.Outlined.Person
     )
 }
@@ -54,6 +61,14 @@ sealed class Screen(
 object HistoryRoute {
     const val ROUTE = "history"
 }
+
+object AchievementsRoute {
+    const val ROUTE = "achievements"
+}
+
+// History and Achievements are opened from Profile, so the Profile tab stays selected.
+fun navSelection(route: String?): String? =
+    if (route == HistoryRoute.ROUTE || route == AchievementsRoute.ROUTE) Screen.Profile.route else route
 
 // All bottom nav items in order — used to build the nav bar
 val bottomNavScreens = listOf(
