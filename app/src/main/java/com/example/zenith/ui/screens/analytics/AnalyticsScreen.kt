@@ -32,6 +32,8 @@ import com.example.zenith.data.local.entity.StudySession
 import com.example.zenith.domain.stats.PeriodTotals
 import com.example.zenith.domain.stats.SubjectTotal
 import com.example.zenith.ui.components.MonthlyHeatmap
+import com.example.zenith.ui.components.animatedCount
+import com.example.zenith.ui.components.animatedFill
 import com.example.zenith.ui.components.WeeklyBarChart
 import com.example.zenith.ui.components.ZenithSegmentedControl
 import com.example.zenith.ui.theme.*
@@ -156,7 +158,8 @@ internal fun Hero(label: String, seconds: Int, trailing: (@Composable () -> Unit
         Column {
             Text(label, style = MaterialTheme.typography.labelMedium, color = ZenithMuted)
             Text(
-                text = formatDuration(seconds),
+                // counts up on open and when the tab or day changes
+                text = formatDuration(animatedCount(seconds)),
                 style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.ExtraLight),
                 color = ZenithPlatinum
             )
@@ -366,8 +369,12 @@ internal fun SectionLabel(text: String) {
 internal fun SubjectBars(subjects: List<SubjectTotal>, totalSeconds: Int) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionLabel(stringResource(R.string.analytics_by_subject))
-        subjects.forEach { item ->
-            val fraction = if (totalSeconds > 0) (item.seconds.toFloat() / totalSeconds).coerceIn(0f, 1f) else 0f
+        subjects.forEachIndexed { index, item ->
+            // Each bar fills from empty, 80 ms after the one above it.
+            val fraction = animatedFill(
+                if (totalSeconds > 0) (item.seconds.toFloat() / totalSeconds).coerceIn(0f, 1f) else 0f,
+                order = index
+            )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(item.category, style = MaterialTheme.typography.bodyMedium, color = ZenithPlatinum)

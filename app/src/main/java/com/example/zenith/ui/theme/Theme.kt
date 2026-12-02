@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
@@ -90,6 +91,9 @@ fun ZenithTheme(content: @Composable () -> Unit) {
     ) {
         // Every Text inherits our body font, even where a screen only sets a size or weight.
         // Only the family is set here, so sizes and line heights stay under each Text's control.
-        ProvideTextStyle(TextStyle(fontFamily = ZenithBodyFontFamily), content)
+        // Every screen reads LocalMotionPolicy to honour the "Remove animations" setting.
+        CompositionLocalProvider(LocalMotionPolicy provides rememberMotionPolicy()) {
+            ProvideTextStyle(TextStyle(fontFamily = ZenithBodyFontFamily), content)
+        }
     }
 }

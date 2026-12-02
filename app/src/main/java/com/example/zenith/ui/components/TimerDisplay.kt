@@ -15,7 +15,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import com.example.zenith.R
+import com.example.zenith.ui.theme.LocalMotionPolicy
+import com.example.zenith.ui.theme.MotionPolicy
 import com.example.zenith.ui.theme.ZenithBodyFontFamily
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
@@ -49,9 +56,22 @@ fun TimerDisplay(
     modifier: Modifier = Modifier,
     color: Color = Color.White,
     fontSize: Int = 68,
-    fontWeight: FontWeight = FontWeight.Light
+    fontWeight: FontWeight = FontWeight.Light,
+    paused: Boolean = false
 ) {
     val density = LocalDensity.current
+    val reduced = LocalMotionPolicy.current == MotionPolicy.Reduced
+    // A paused timer blinks gently (1.2 s) so it is obvious at a glance; the label says so too.
+    val blink = if (paused && !reduced) {
+        rememberInfiniteTransition(label = "pausedBlink").animateFloat(
+            initialValue = 1f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(keyframes {
+                durationMillis = 1200
+                1f at 0; 1f at 599; 0.35f at 600; 0.35f at 1199
+            }),
+            label = "pausedAlpha"
+        ).value
+    } else 1f
     // Follow the user's font scale, but only up to 1.15x so 00:00:00 never clips.
     val fontScale = density.fontScale
     val scaledFontSize = (fontSize.toFloat() * minOf(fontScale, MAX_TIMER_FONT_SCALE) / fontScale).sp
@@ -70,7 +90,9 @@ fun TimerDisplay(
     val spoken = timerSpokenText(totalSeconds)
 
     Row(
-        modifier              = modifier.clearAndSetSemantics { contentDescription = spoken },
+        modifier              = modifier
+            .alpha(blink)
+            .clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment     = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -112,9 +134,11 @@ private fun AnimatedDigit(
     fontSize: TextUnit,
     fontWeight: FontWeight
 ) {
+    val reduced = LocalMotionPolicy.current == MotionPolicy.Reduced
     AnimatedContent(
         targetState = digit,
         transitionSpec = {
+            if (reduced) return@AnimatedContent EnterTransition.None togetherWith ExitTransition.None
             val enter = slideInVertically(
                 animationSpec = tween(durationMillis = 300),
                 initialOffsetY = { fullHeight -> (fullHeight * 0.3f).toInt() }

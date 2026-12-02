@@ -1,6 +1,10 @@
 package com.example.zenith.ui.screens.profile
 
 import android.content.ContentValues
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -232,20 +236,24 @@ private fun ShareCard(
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
 
-        // 1. High-Res Clean Anime Wallpaper Background (card_anime_bg.jpg)
-        Image(
-            painter            = painterResource(id = R.drawable.card_anime_bg),
-            contentDescription = "Card Background Wallpaper",
-            contentScale       = ContentScale.Crop,
-            modifier           = Modifier.fillMaxSize()
-        )
-
-        // 2. Dark Overlay for 100% Text & Number Readability
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xFF09090C).copy(alpha = 0.65f))
-        )
+        // 1. Background drawn in code (no third-party artwork): black, a soft amber glow and
+        //    hairline rings, the same language as the Login screen and the timer aura.
+        Canvas(modifier = Modifier.fillMaxSize().background(ZenithBlack)) {
+            val c = Offset(size.width * 0.78f, size.height * 0.28f)
+            val r = size.maxDimension * 0.62f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to ZenithAmber.copy(alpha = 0.20f),
+                    0.4f to ZenithAmber.copy(alpha = 0.06f),
+                    1f to Color.Transparent,
+                    center = c, radius = r
+                ),
+                radius = r, center = c
+            )
+            listOf(0.22f to 0.10f, 0.34f to 0.07f, 0.48f to 0.045f).forEach { (ratio, alpha) ->
+                drawCircle(Color.White.copy(alpha = alpha), radius = size.maxDimension * ratio, center = c, style = Stroke(1.dp.toPx()))
+            }
+        }
 
         // 3. Card Content Layout
         Column(
@@ -264,14 +272,14 @@ private fun ShareCard(
                 Column {
                     Text(
                         text          = timeframe.badgeTitle,
-                        fontSize      = 10.sp,
+                        fontSize      = 12.sp,
                         fontWeight    = FontWeight.Bold,
                         color         = ZenithAmber,
-                        letterSpacing = 2.sp
+                        letterSpacing = 1.5.sp
                     )
                     Text(
                         text     = dateStr,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color    = ZenithSilver,
                         modifier = Modifier.padding(top = 2.dp)
                     )
@@ -299,10 +307,11 @@ private fun ShareCard(
                 )
                 Text(
                     text          = "FOCUS TIME • ${timeframe.label.uppercase()}",
-                    fontSize      = 10.sp,
+                    fontSize      = 12.sp,
                     fontWeight    = FontWeight.Medium,
                     color         = ZenithMuted,
-                    letterSpacing = 1.2.sp
+                    letterSpacing = 1.sp,
+                    maxLines      = 1
                 )
             }
 
@@ -328,7 +337,8 @@ private fun ShareCard(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text       = "$currentStreak Day Streak",
-                            fontSize   = 11.sp,
+                            fontSize   = 12.sp,
+                            maxLines   = 1,
                             fontWeight = FontWeight.Medium,
                             color      = ZenithAmber
                         )
@@ -344,7 +354,8 @@ private fun ShareCard(
                 ) {
                     Text(
                         text       = "${totalHours}h All-Time",
-                        fontSize   = 11.sp,
+                        fontSize   = 12.sp,
+                        maxLines   = 1,
                         fontWeight = FontWeight.Medium,
                         color      = ZenithSilver
                     )
@@ -364,7 +375,7 @@ private fun ShareCard(
             ) {
                 Text(
                     text          = "KEY SUBJECTS STUDIED",
-                    fontSize      = 9.sp,
+                    fontSize      = 12.sp,
                     fontWeight    = FontWeight.Medium,
                     color         = ZenithMuted,
                     letterSpacing = 1.sp
@@ -388,12 +399,17 @@ private fun ShareCard(
                                     text       = cat.category,
                                     fontSize   = 12.sp,
                                     fontWeight = FontWeight.Normal,
-                                    color      = ZenithPlatinum
+                                    color      = ZenithPlatinum,
+                                    maxLines   = 1,
+                                    overflow   = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier   = Modifier.weight(1f, fill = false)
                                 )
                                 Text(
                                     text     = durStr,
-                                    fontSize = 11.sp,
-                                    color    = ZenithSilver
+                                    fontSize = 12.sp,
+                                    color    = ZenithSilver,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 8.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.height(3.dp))
@@ -417,7 +433,7 @@ private fun ShareCard(
                 } else {
                     Text(
                         text       = "Study a subject for 30 min or more to display",
-                        fontSize   = 11.sp,
+                        fontSize   = 12.sp,
                         fontWeight = FontWeight.Normal,
                         color      = ZenithMuted
                     )
@@ -432,15 +448,19 @@ private fun ShareCard(
             ) {
                 Text(
                     text     = userName,
-                    fontSize = 11.sp,
-                    color    = ZenithSilver
+                    fontSize = 12.sp,
+                    color    = ZenithSilver,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false).padding(end = 8.dp)
                 )
                 Text(
                     text          = "TRACKED WITH ZENITH",
-                    fontSize      = 9.sp,
+                    fontSize      = 12.sp,
                     fontWeight    = FontWeight.Light,
                     color         = ZenithMuted,
-                    letterSpacing = 1.2.sp
+                    letterSpacing = 1.sp,
+                    maxLines      = 1
                 )
             }
         }

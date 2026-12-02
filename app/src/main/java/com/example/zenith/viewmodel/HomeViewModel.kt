@@ -4,6 +4,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.zenith.data.local.entity.ActiveSession
+import com.example.zenith.data.local.prefs.OnboardingStore
+import com.example.zenith.data.local.prefs.AchievementSeenStore
+import com.example.zenith.data.repository.AchievementsProvider
+import com.example.zenith.domain.achievements.NewUnlocks
+import com.example.zenith.domain.model.Achievement
 import com.example.zenith.data.local.entity.Category
 import com.example.zenith.data.repository.ActiveSessionRepository
 import com.example.zenith.data.repository.AddCategoryResult
@@ -54,12 +59,49 @@ class HomeViewModel @Inject constructor(
     private val syncScheduler: SyncScheduler,
     private val sessions: ActiveSessionRepository,
     private val completer: SessionCompleter,
-    goalRepository: GoalRepository,
+    private val goalRepository: GoalRepository,
     private val currentOwner: CurrentOwner,
     private val time: TimeSource,
     sessionEvents: SessionEvents,
+    private val onboardingStore: OnboardingStore,
+    achievementsProvider: AchievementsProvider,
+    private val seenStore: AchievementSeenStore,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
+
+    // ── Achievement unlocked moment (per account) ───────────────────────────
+    // The first time an account is seen, everything already unlocked is recorded silently.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val unlockToShow: StateFlow<Achievement?> = currentOwner.uid
+        .distinctUntilChanged()
+        .flatMapLatest { uid ->
+            if (uid == null) flowOf(null)
+            else combine(achievementsProvider.achievements, seenStore.seen(uid)) { list, seen ->
+                val unlocked = list.filter { it.isUnlocked }.map { it.id }.toSet()
+                val check = NewUnlocks.check(unlocked, seen)
+                if (seen == null) seenStore.save(uid, check.seenAfter)
+                check.toShow.firstOrNull()?.let { id -> list.firstOrNull { it.id == id } }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Marks [id] as celebrated for the signed-in account, so it is never shown again. */
+    fun acknowledgeUnlock(id: String) {
+        viewModelScope.launch {
+            val uid = currentOwner.currentUid() ?: return@launch
+            val current = seenStore.seen(uid).first() ?: emptySet()
+            seenStore.save(uid, current + id)
+        }
+    }
+
+    // ── Notification permission: asked once (onboarding page 4 or the first Start) ──
+    // Starts as "asked" so nothing prompts before the stored value has loaded.
+    val notificationAsked: StateFlow<Boolean> = onboardingStore.notificationAsked
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun markNotificationAsked() {
+        viewModelScope.launch { onboardingStore.markNotificationAsked() }
+    }
 
     private val activeSession: Flow<ActiveSession?> = sessions.observe()
 
@@ -200,6 +242,16 @@ class HomeViewModel @Inject constructor(
         )
 
     // Progress toward the account daily goal
+    // ── First sign-in goal sheet: shown once per account, until a goal is saved ──
+    val showGoalSetup: StateFlow<Boolean> = goalRepository.hasChosenGoal()
+        .map { it == false }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** Saves the chosen goal; that writes the account's goal row, which hides the sheet for good. */
+    fun chooseGoal(minutes: Int) {
+        viewModelScope.launch { goalRepository.setGoalMinutes(minutes) }
+    }
+
     val goalProgress: StateFlow<GoalProgress> = goalRepository.todayProgress()
         .stateIn(
             scope        = viewModelScope,

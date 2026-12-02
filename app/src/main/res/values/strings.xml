@@ -323,4 +323,75 @@
     <string name="analytics_strip_met">%1$s, goal met</string>
     <string name="analytics_strip_not_met">%1$s, goal not met</string>
     <string name="analytics_has_note">Has a note</string>
+
+    <!-- Onboarding (Part 5) -->
+    <string name="onboarding_summary">A study timer that tracks every minute, shows your progress and keeps you motivated.</string>
+    <string name="onboarding_tile_timer">Timer</string>
+    <string name="onboarding_tile_stats">Stats</string>
+    <string name="onboarding_tile_goals">Goals</string>
+    <string name="onboarding_tile_ranks">Ranks</string>
+    <string name="onboarding_tour">Take a quick tour</string>
+    <string name="onboarding_have_account">I already have an account</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_counter">%1$d of %2$d</string>
+    <string name="onboarding_page_a11y">Page %1$d of %2$d</string>
+    <string name="onboarding_focus_caption">Focus mode</string>
+    <string name="onboarding_sample_subject">Physics</string>
+    <string name="onboarding_p1_label">THE TIMER</string>
+    <string name="onboarding_p1_title">A timer that never loses a minute.</string>
+    <string name="onboarding_p1_b1_lead">Safe from interruptions.</string>
+    <string name="onboarding_p1_b1">Close the app or restart your phone and your session is still there.</string>
+    <string name="onboarding_p1_b2_lead">Subjects.</string>
+    <string name="onboarding_p1_b2">Tag each session: Physics, Maths or your own.</string>
+    <string name="onboarding_p1_b3_lead">Focus mode.</string>
+    <string name="onboarding_p1_b3">Turn your phone sideways for a clean full-screen clock.</string>
+    <string name="onboarding_p2_label">YOUR PROGRESS</string>
+    <string name="onboarding_p2_title">See exactly where your time goes.</string>
+    <string name="onboarding_p2_b1_lead">Charts.</string>
+    <string name="onboarding_p2_b1">Day, week and month views, split by subject.</string>
+    <string name="onboarding_p2_b2_lead">Daily goal.</string>
+    <string name="onboarding_p2_b2">Pick a target and watch the ring fill as you study.</string>
+    <string name="onboarding_p2_b3_lead">History and notes.</string>
+    <string name="onboarding_p2_b3">Every session listed, with a note on what you did.</string>
+    <string name="onboarding_p2_week">THIS WEEK</string>
+    <string name="onboarding_p2_goal_sample">48 / 60 min</string>
+    <string name="onboarding_p2_note_sample">“Finished ch. 4”</string>
+    <string name="onboarding_p3_label">STAY MOTIVATED</string>
+    <string name="onboarding_p3_title">Streaks, levels and a friendly race.</string>
+    <string name="onboarding_p3_b1_lead">Achievements.</string>
+    <string name="onboarding_p3_b1">Unlock badges and level up from Spark to Zenith.</string>
+    <string name="onboarding_p3_b2_lead">Streaks.</string>
+    <string name="onboarding_p3_b2">Study every day to keep your flame alive.</string>
+    <string name="onboarding_p3_b3_lead">Leaderboard.</string>
+    <string name="onboarding_p3_b3">Compare today, this week, month or all time, and share your progress card.</string>
+    <string name="onboarding_p3_privacy">Only your daily totals go to the leaderboard. Sessions, notes and goals stay on this phone.</string>
+    <string name="onboarding_p3_you">You</string>
+    <string name="onboarding_p3_streak">6 days</string>
+    <string name="onboarding_p4_label">ONE LAST THING</string>
+    <string name="onboarding_p4_title">Your session, one glance away.</string>
+    <string name="onboarding_p4_body">Allow notifications to see the running timer and pause or stop it without opening the app. No reminders, no ads.</string>
+    <string name="onboarding_p4_now">Zenith · now</string>
+    <string name="onboarding_allow">Allow</string>
+    <string name="onboarding_not_now">Not now</string>
+
+    <!-- First sign-in goal sheet (Part 5) -->
+    <string name="goal_setup_title">How long do you want to study each day?</string>
+    <string name="goal_setup_less">Five minutes less</string>
+    <string name="goal_setup_more">Five minutes more</string>
+    <string name="goal_setup_per_day">per day</string>
+    <string name="goal_setup_hours">%1$dh</string>
+    <string name="goal_setup_a11y">Daily goal %1$s</string>
+    <string name="goal_setup_hint">You can change this any time from the goal card on Home.</string>
+    <string name="goal_setup_confirm">Set my goal</string>
+
+    <!-- Saved banner (Part 5) -->
+    <string name="saved_banner_text">%1$d min of %2$s saved</string>
+    <string name="saved_banner_add_note">Add note</string>
+
+    <!-- Achievement unlocked (Part 5) -->
+    <string name="unlock_label">ACHIEVEMENT UNLOCKED</string>
+    <string name="unlock_ok">Nice</string>
+    <string name="category_delete_hint">Long-press a subject on Home to delete it.</string>
 </resources>

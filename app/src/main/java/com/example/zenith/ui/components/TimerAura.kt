@@ -12,6 +12,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.zenith.ui.theme.LocalMotionPolicy
+import com.example.zenith.ui.theme.MotionPolicy
 import com.example.zenith.ui.theme.ZenithGlowCore
 import kotlin.math.cos
 import kotlin.math.sin
@@ -134,6 +136,11 @@ fun TimerAura(
     val orbitParticles = remember { buildOrbitParticles() }
     val shimmerDots    = remember { buildShimmerDots() }
 
+    // "Remove animations" on: the particles and shimmer hold still (a static ring of light).
+    val still = LocalMotionPolicy.current == MotionPolicy.Reduced
+    val orbit = if (still) 0f else orbitAngle
+    val shimmer = if (still) (Math.PI / 2).toFloat() else shimmerTick
+
     // ── Canvas ───────────────────────────────────────────────────────────
     // The Canvas composable gives us a DrawScope — a drawing surface.
     // Everything inside is GPU-accelerated. Redraws every animation frame.
@@ -151,7 +158,7 @@ fun TimerAura(
             drawOrbitParticle(
                 center      = center,
                 particle    = particle,
-                orbitAngle  = orbitAngle,
+                orbitAngle  = orbit,
                 timerState  = timerState
             )
         }
@@ -161,7 +168,7 @@ fun TimerAura(
             drawShimmerDot(
                 center      = center,
                 dot         = dot,
-                shimmerTick = shimmerTick,
+                shimmerTick = shimmer,
                 timerState  = timerState,
                 baseRadius  = baseRadius
             )

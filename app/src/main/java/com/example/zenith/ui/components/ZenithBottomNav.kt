@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import com.example.zenith.ui.navigation.Screen
 import com.example.zenith.ui.navigation.bottomNavScreens
 import com.example.zenith.ui.theme.*
+import com.example.zenith.ui.util.ZenithHaptic
+import com.example.zenith.ui.util.rememberHaptics
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ZenithBottomNav — floating pill with four tabs.
@@ -79,6 +81,7 @@ private fun NavItem(
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = rememberHaptics()
     val contentColor by animateColorAsState(
         targetValue = if (isSelected) ZenithPlatinum else ZenithMuted,
         animationSpec = tween(durationMillis = 200),
@@ -95,7 +98,10 @@ private fun NavItem(
         modifier = modifier
             .clip(ShapePill)
             .background(wash)
-            .selectable(selected = isSelected, role = Role.Tab, onClick = { onNavigate(screen.route) }),
+            .selectable(selected = isSelected, role = Role.Tab, onClick = {
+                if (!isSelected) haptics(ZenithHaptic.Tick)
+                onNavigate(screen.route)
+            }),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
     ) {
@@ -140,6 +146,7 @@ fun ZenithNavRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        val haptics = rememberHaptics()
         androidx.compose.foundation.Image(
             painter = androidx.compose.ui.res.painterResource(com.example.zenith.R.drawable.ic_zenith_logo_white),
             contentDescription = stringResource(com.example.zenith.R.string.app_name),
@@ -158,7 +165,10 @@ fun ZenithNavRail(
                     .size(width = 72.dp, height = 64.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent)
-                    .selectable(selected = selected, role = Role.Tab, onClick = { onNavigate(screen.route) }),
+                    .selectable(selected = selected, role = Role.Tab, onClick = {
+                        if (!selected) haptics(ZenithHaptic.Tick)
+                        onNavigate(screen.route)
+                    }),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
             ) {
