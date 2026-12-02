@@ -92,6 +92,9 @@ class StudyRepository @Inject constructor(
 
     fun getAllSessions(): Flow<List<StudySession>> = scoped { sessionDao.getAllSessions(it) }
 
+    /** Whether this account's cloud backup was merged into this install; null before the first sync record. */
+    fun backupRestored(): Flow<Boolean?> = scoped { db.syncStateDao.observeBackupRestored(it) }
+
     fun getTotalSecondsAllTime(): Flow<Int> = scoped { sessionDao.getTotalSecondsAllTime(it) }
 
     // All-time category totals — used by ProfileViewModel & Achievements
@@ -138,8 +141,8 @@ class StudyRepository @Inject constructor(
         val uid = owner.currentUid() ?: return false
         return db.withTransaction {
             val changed = session.clientSessionId
-                ?.let { sessionDao.restoreByClientSession(uid, it) }
-                ?: sessionDao.restoreById(uid, session.id)
+                ?.let { sessionDao.restoreByClientSession(uid, it, System.currentTimeMillis()) }
+                ?: sessionDao.restoreById(uid, session.id, System.currentTimeMillis())
             if (changed > 0) {
                 ensureSyncState(uid)
                 db.syncStateDao.markDirty(uid)
@@ -155,8 +158,8 @@ class StudyRepository @Inject constructor(
         if (name.isEmpty() || name.length > MAX_CATEGORY_LENGTH) return EditResult.Invalid
         return db.withTransaction {
             val changed = session.clientSessionId
-                ?.let { sessionDao.updateCategoryByClientSession(uid, it, name) }
-                ?: sessionDao.updateCategoryById(uid, session.id, name)
+                ?.let { sessionDao.updateCategoryByClientSession(uid, it, name, System.currentTimeMillis()) }
+                ?: sessionDao.updateCategoryById(uid, session.id, name, System.currentTimeMillis())
             if (changed == 0) return@withTransaction EditResult.NotFound
             ensureSyncState(uid)
             db.syncStateDao.markDirty(uid)
@@ -164,14 +167,14 @@ class StudyRepository @Inject constructor(
         }
     }
 
-    /** Sets (or clears, with "") the note on every segment. Notes stay on this device. */
+    /** Sets (or clears, with "") the note on every segment. The note is part of the private cloud backup. */
     suspend fun updateNote(session: StudySession, note: String): EditResult {
         val uid = owner.currentUid() ?: return EditResult.NotFound
         val text = note.trim()
         if (text.length > MAX_NOTE_LENGTH) return EditResult.Invalid
         val changed = session.clientSessionId
-            ?.let { sessionDao.updateNoteByClientSession(uid, it, text) }
-            ?: sessionDao.updateNoteById(uid, session.id, text)
+            ?.let { sessionDao.updateNoteByClientSession(uid, it, text, System.currentTimeMillis()) }
+            ?: sessionDao.updateNoteById(uid, session.id, text, System.currentTimeMillis())
         return if (changed > 0) EditResult.Success else EditResult.NotFound
     }
 
@@ -180,7 +183,7 @@ class StudyRepository @Inject constructor(
         val uid = owner.currentUid() ?: return EditResult.NotFound
         val text = note.trim()
         if (text.length > MAX_NOTE_LENGTH) return EditResult.Invalid
-        return if (sessionDao.updateNoteByClientSession(uid, clientSessionId, text) > 0) EditResult.Success
+        return if (sessionDao.updateNoteByClientSession(uid, clientSessionId, text, System.currentTimeMillis()) > 0) EditResult.Success
         else EditResult.NotFound
     }
 
@@ -244,7 +247,7 @@ class StudyRepository @Inject constructor(
     suspend fun claimLegacyData(): LegacyOutcome? {
         val uid = owner.currentUid() ?: return null
         return db.withTransaction {
-            val sessions = sessionDao.claimUnassigned(uid)
+            val sessions = sessionDao.claimUnassigned(uid, System.currentTimeMillis())
             val categories = categoryDao.claimLegacyCustom(uid)
             categoryDao.deleteLegacy()   // built-ins and name clashes that were not moved
             if (sessions > 0) {

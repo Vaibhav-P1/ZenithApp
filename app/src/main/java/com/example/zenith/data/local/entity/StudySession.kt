@@ -80,5 +80,14 @@ data class StudySession(
     // Wall-clock time the user deleted this session, or null while it is live. Deleted rows stay
     // in the table (so a delete can be undone and a replayed finalize cannot bring them back) but
     // are excluded from every total, streak and list.
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+
+    // Wall-clock time of the last change (new row, note, category, delete, undo). It orders edits
+    // between devices and, against syncedAt, tells which rows still need to be backed up.
+    @ColumnInfo(defaultValue = "0")
+    val updatedAt: Long = System.currentTimeMillis(),
+
+    // The updatedAt value that is already in the cloud backup. dirty = updatedAt > syncedAt.
+    @ColumnInfo(defaultValue = "0")
+    val syncedAt: Long = 0L
 )

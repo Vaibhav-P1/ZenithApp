@@ -169,7 +169,7 @@ class MigrationTest {
         createV3WithData()
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val room = Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
             .build()
         try {
             runBlocking {
@@ -238,6 +238,30 @@ class MigrationTest {
         db.execSQL("INSERT INTO daily_goals (ownerUid, minutes) VALUES ('alice', 90)")
         db.query("SELECT minutes FROM daily_goals WHERE ownerUid = 'alice'").use {
             it.moveToFirst(); assertEquals(90, it.getInt(0))
+        }
+    }
+
+    @Test
+    fun migration6to7_addsBackupColumnsAndMarksExistingSessionsDirty() {
+        helper.createDatabase(dbName, 6).use { db ->
+            db.execSQL(
+                "INSERT INTO study_sessions (category, durationSeconds, startTime, endTime, note, date, ownerUid, segmentIndex, zoneId, interrupted) " +
+                    "VALUES ('DSA', 600, 1, 2, 'kept', '2026-10-01', 'alice', 0, 'UTC', 0)"
+            )
+            db.execSQL("INSERT INTO sync_state (ownerUid, dirty, lastSyncedAt, lastError) VALUES ('alice', 0, 5, NULL)")
+        }
+        val db = helper.runMigrationsAndValidate(dbName, 7, true, MIGRATION_6_7)
+
+        db.query("SELECT category, durationSeconds, note, updatedAt, syncedAt FROM study_sessions").use { c ->
+            assertEquals(1, c.count)
+            c.moveToFirst()
+            assertEquals("DSA", c.getString(0)); assertEquals(600, c.getInt(1)); assertEquals("kept", c.getString(2))
+            assertTrue("existing sessions must be queued for the first backup", c.getLong(3) > 0L)
+            assertEquals(0L, c.getLong(4))
+        }
+        db.query("SELECT lastSyncedAt, backupRestored, settingsHash FROM sync_state").use { c ->
+            c.moveToFirst()
+            assertEquals(5L, c.getLong(0)); assertEquals(0, c.getInt(1)); assertEquals("", c.getString(2))
         }
     }
 

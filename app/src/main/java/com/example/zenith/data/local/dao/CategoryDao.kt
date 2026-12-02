@@ -25,6 +25,10 @@ interface CategoryDao {
     """)
     fun getAllCategories(ownerUid: String): Flow<List<Category>>
 
+    // The account's own subjects (not the built-ins), oldest first: what the cloud copy keeps.
+    @Query("SELECT name FROM categories WHERE ownerUid = :ownerUid AND isDefault = 0 ORDER BY createdAt ASC, id ASC")
+    suspend fun customNames(ownerUid: String): List<String>
+
     @Query("SELECT COUNT(*) FROM categories WHERE ownerUid = :ownerUid AND LOWER(name) = LOWER(:name)")
     suspend fun countByName(ownerUid: String, name: String): Int
 

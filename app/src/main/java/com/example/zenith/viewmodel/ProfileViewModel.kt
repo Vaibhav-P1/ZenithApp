@@ -6,6 +6,7 @@ import com.example.zenith.data.local.dao.CategoryTotal
 import com.example.zenith.data.local.entity.StudySession
 import com.example.zenith.data.repository.AchievementsProvider
 import com.example.zenith.data.repository.GoalRepository
+import com.example.zenith.domain.sync.SyncScheduler
 import com.example.zenith.data.repository.StudyRepository
 import com.example.zenith.domain.goals.DailyGoalLimits
 import com.example.zenith.domain.stats.DayReports
@@ -27,6 +28,7 @@ import javax.inject.Inject
 class ProfileViewModel @Inject constructor(
     private val repository: StudyRepository,
     private val goalRepository: GoalRepository,
+    private val syncScheduler: SyncScheduler,
     achievementsProvider: AchievementsProvider
 ) : ViewModel() {
 
@@ -37,7 +39,10 @@ class ProfileViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), DailyGoalLimits.DEFAULT_MINUTES)
 
     fun changeGoal(deltaMinutes: Int) {
-        viewModelScope.launch { goalRepository.setGoalMinutes(goalMinutes.value + deltaMinutes) }
+        viewModelScope.launch {
+            goalRepository.setGoalMinutes(goalMinutes.value + deltaMinutes)
+            syncScheduler.requestSync()   // the goal is part of the private cloud backup
+        }
     }
 
     val totalSeconds: StateFlow<Int> = repository.getTotalSecondsAllTime()

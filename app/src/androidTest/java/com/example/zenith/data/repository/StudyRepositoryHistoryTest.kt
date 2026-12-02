@@ -222,7 +222,60 @@ class StudyRepositoryHistoryTest {
         assertEquals(EditResult.Success, repo.updateNote(first, "  revised graphs  "))
 
         assertEquals(listOf("revised graphs", "revised graphs"), repo.getAllSessions().first().map { it.note })
-        assertFalse("notes never leave the device", syncState("alice")!!.dirty)
+        assertFalse("a note does not change leaderboard totals", syncState("alice")!!.dirty)
+    }
+
+    // ── Cloud backup bookkeeping (Part 6): a row is dirty when updatedAt > syncedAt ──
+
+    @Test
+    fun noteEditMakesTheRowDirtyAgain() = runBlocking {
+        val s = add("alice", "DSA", 600, clientId = "c")
+        val stored = db.sessionDao.dirtyRows("alice", 10).single()
+        db.sessionDao.markSynced(stored.id, stored.updatedAt)
+        assertEquals(0, db.sessionDao.dirtyCount("alice"))
+
+        assertEquals(EditResult.Success, repo.updateNote(s, "new note"))
+
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
+    }
+
+    @Test
+    fun deleteAndUndoBothMakeTheRowDirty() = runBlocking {
+        val s = add("alice", "DSA", 600, clientId = "c")
+        val stored = db.sessionDao.dirtyRows("alice", 10).single()
+        db.sessionDao.markSynced(stored.id, stored.updatedAt)
+
+        repo.deleteSession(s)
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
+
+        val afterDelete = db.sessionDao.dirtyRows("alice", 10).single()
+        db.sessionDao.markSynced(afterDelete.id, afterDelete.updatedAt)
+        assertEquals(0, db.sessionDao.dirtyCount("alice"))
+
+        repo.restoreSession(s)
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
+    }
+
+    @Test
+    fun categoryChangeMakesTheRowDirty() = runBlocking {
+        val s = add("alice", "DSA", 600, clientId = "c")
+        val stored = db.sessionDao.dirtyRows("alice", 10).single()
+        db.sessionDao.markSynced(stored.id, stored.updatedAt)
+
+        repo.updateCategory(s, "OS")
+
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
+    }
+
+    @Test
+    fun aRowEditedWhileItWasUploadingStaysDirty() = runBlocking {
+        val s = add("alice", "DSA", 600, clientId = "c")
+        val uploaded = db.sessionDao.dirtyRows("alice", 10).single()
+
+        repo.updateNote(s, "typed during the upload")
+        db.sessionDao.markSynced(uploaded.id, uploaded.updatedAt)   // the upload finishes with the OLD version
+
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
     }
 
     @Test

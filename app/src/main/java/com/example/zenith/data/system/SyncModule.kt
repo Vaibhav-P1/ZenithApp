@@ -7,7 +7,11 @@ import android.net.NetworkCapabilities
 import com.example.zenith.data.remote.FirestoreLeaderboardGateway
 import com.example.zenith.data.remote.LeaderboardGateway
 import com.example.zenith.data.remote.LeaderboardSyncer
+import com.example.zenith.data.remote.backup.BackupSyncer
+import com.example.zenith.data.remote.backup.FirestoreSessionBackupGateway
+import com.example.zenith.data.remote.backup.SessionBackupGateway
 import com.example.zenith.data.repository.CurrentOwner
+import com.example.zenith.domain.sync.CompositeSyncRunner
 import com.example.zenith.domain.sync.NetworkMonitor
 import com.example.zenith.domain.sync.SyncCoordinator
 import com.example.zenith.domain.sync.SyncRunner
@@ -58,7 +62,7 @@ class AndroidNetworkMonitor @Inject constructor(
 abstract class SyncBindingsModule {
     @Binds abstract fun bindNetworkMonitor(impl: AndroidNetworkMonitor): NetworkMonitor
     @Binds abstract fun bindGateway(impl: FirestoreLeaderboardGateway): LeaderboardGateway
-    @Binds abstract fun bindSyncRunner(impl: LeaderboardSyncer): SyncRunner
+    @Binds abstract fun bindBackupGateway(impl: FirestoreSessionBackupGateway): SessionBackupGateway
     @Binds abstract fun bindSyncScheduler(impl: SyncCoordinator): SyncScheduler
 }
 
@@ -71,6 +75,12 @@ object SyncProvidersModule {
     @Singleton
     @ApplicationScope
     fun provideApplicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // The private cloud backup runs first, then the leaderboard (which waits for the backup's restore).
+    @Provides
+    @Singleton
+    fun provideSyncRunner(backup: BackupSyncer, leaderboard: LeaderboardSyncer): SyncRunner =
+        CompositeSyncRunner(listOf(backup, leaderboard))
 
     @Provides
     @Singleton

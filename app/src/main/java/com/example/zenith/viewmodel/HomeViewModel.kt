@@ -7,7 +7,9 @@ import com.example.zenith.data.local.entity.ActiveSession
 import com.example.zenith.data.local.prefs.OnboardingStore
 import com.example.zenith.data.local.prefs.AchievementSeenStore
 import com.example.zenith.data.repository.AchievementsProvider
+import com.example.zenith.data.remote.backup.BackupGate
 import com.example.zenith.domain.achievements.NewUnlocks
+import com.example.zenith.domain.achievements.UnlockGate
 import com.example.zenith.domain.model.Achievement
 import com.example.zenith.data.local.entity.Category
 import com.example.zenith.data.repository.ActiveSessionRepository
@@ -66,6 +68,7 @@ class HomeViewModel @Inject constructor(
     private val onboardingStore: OnboardingStore,
     achievementsProvider: AchievementsProvider,
     private val seenStore: AchievementSeenStore,
+    private val backupGate: BackupGate,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
 
@@ -76,7 +79,12 @@ class HomeViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { uid ->
             if (uid == null) flowOf(null)
-            else combine(achievementsProvider.achievements, seenStore.seen(uid)) { list, seen ->
+            else combine(
+                achievementsProvider.achievements, seenStore.seen(uid),
+                repository.backupRestored(), backupGate.blocked
+            ) { list, seen, restored, blocked ->
+                // Wait for the cloud backup to be merged: restored achievements are recorded silently.
+                if (!UnlockGate.isOpen(restored, uid in blocked)) return@combine null
                 val unlocked = list.filter { it.isUnlocked }.map { it.id }.toSet()
                 val check = NewUnlocks.check(unlocked, seen)
                 if (seen == null) seenStore.save(uid, check.seenAfter)
@@ -179,7 +187,10 @@ class HomeViewModel @Inject constructor(
         val pending = _pendingNote.value ?: return
         _pendingNote.value = null
         if (text.isBlank()) return
-        viewModelScope.launch { repository.updateNote(pending.clientSessionId, text) }
+        viewModelScope.launch {
+            repository.updateNote(pending.clientSessionId, text)
+            syncScheduler.requestSync()   // the note is part of the private cloud backup
+        }
     }
 
     fun skipNote() {
@@ -249,7 +260,10 @@ class HomeViewModel @Inject constructor(
 
     /** Saves the chosen goal; that writes the account's goal row, which hides the sheet for good. */
     fun chooseGoal(minutes: Int) {
-        viewModelScope.launch { goalRepository.setGoalMinutes(minutes) }
+        viewModelScope.launch {
+            goalRepository.setGoalMinutes(minutes)
+            syncScheduler.requestSync()
+        }
     }
 
     val goalProgress: StateFlow<GoalProgress> = goalRepository.todayProgress()
@@ -311,11 +325,12 @@ class HomeViewModel @Inject constructor(
     }
 
     suspend fun addCategory(name: String): AddCategoryResult =
-        repository.addCategory(name)
+        repository.addCategory(name).also { if (it is AddCategoryResult.Success) syncScheduler.requestSync() }
 
     fun deleteCategory(category: Category) {
         viewModelScope.launch {
             repository.deleteCategory(category)
+            syncScheduler.requestSync()
 
             if (selectedCategory.value == category.name) {
                 val remaining = categories.value.filter { it.name != category.name }
