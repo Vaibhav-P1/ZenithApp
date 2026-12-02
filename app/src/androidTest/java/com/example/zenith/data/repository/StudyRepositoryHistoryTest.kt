@@ -267,6 +267,34 @@ class StudyRepositoryHistoryTest {
         assertEquals(1, db.sessionDao.dirtyCount("alice"))
     }
 
+    // Review finding: if the cloud copy came from a phone whose clock is ahead (or this phone's clock
+    // was set back), updatedAt could end up BELOW syncedAt and the edit would silently never upload.
+    @Test
+    fun anEditAfterTheClockWentBackwardsStillMakesTheRowDirty() = runBlocking {
+        val future = System.currentTimeMillis() + 3_600_000
+        db.sessionDao.insertSession(
+            StudySession(category = "DSA", durationSeconds = 600, startTime = 1, endTime = 2, date = today, ownerUid = "alice",
+                clientSessionId = "c", segmentIndex = 0, updatedAt = future, syncedAt = future)
+        )
+        val row = repo.getAllSessions().first().single()
+        assertEquals(0, db.sessionDao.dirtyCount("alice"))
+
+        repo.updateNote(row, "edited with a clock that is behind")
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
+        db.sessionDao.dirtyRows("alice", 1).single().let { db.sessionDao.markSynced(it.id, it.updatedAt) }
+
+        repo.deleteSession(row)
+        assertEquals("a delete must be backed up too", 1, db.sessionDao.dirtyCount("alice"))
+        db.sessionDao.dirtyRows("alice", 1).single().let { db.sessionDao.markSynced(it.id, it.updatedAt) }
+
+        repo.restoreSession(row)
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
+        db.sessionDao.dirtyRows("alice", 1).single().let { db.sessionDao.markSynced(it.id, it.updatedAt) }
+
+        repo.updateCategory(row, "OS")
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
+    }
+
     @Test
     fun aRowEditedWhileItWasUploadingStaysDirty() = runBlocking {
         val s = add("alice", "DSA", 600, clientId = "c")

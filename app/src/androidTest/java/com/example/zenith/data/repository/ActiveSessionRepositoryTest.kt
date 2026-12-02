@@ -90,6 +90,40 @@ class ActiveSessionRepositoryTest {
         assertTrue(db.activeSessionDao.getIntervals(active.clientSessionId).isEmpty())
     }
 
+    // Review finding: the 30 s heartbeat enforces the 12 h cap, so a Stop in the last seconds could
+    // save a few seconds over it, which the cloud rules (and the product rule) do not allow.
+    @Test
+    fun stopRightAfterTheTwelveHourCapSavesExactlyTwelveHours() = runBlocking {
+        repo.start("alice", "DSA")
+        time.advance(12 * 3_600_000L + 25_000L)
+
+        repo.finalize()
+
+        assertEquals(43_200, allSessions().single().durationSeconds)
+    }
+
+    @Test
+    fun theCapCountsPausedGapsOutAndClosedIntervalsIn() = runBlocking {
+        repo.start("alice", "DSA")
+        time.advance(11 * 3_600_000L)
+        repo.pause()
+        time.advance(5 * 3_600_000L)                 // paused time does not count
+        repo.resume()
+        time.advance(80 * 60_000L)                   // 11 h + 1 h 20 min = over the cap
+
+        repo.finalize()
+
+        assertEquals(43_200, allSessions().sumOf { it.durationSeconds })
+    }
+
+    @Test
+    fun aNormalSessionIsNotAffectedByTheCap() = runBlocking {
+        repo.start("alice", "DSA")
+        time.advance(3_600_000L)
+        repo.finalize()
+        assertEquals(3_600, allSessions().single().durationSeconds)
+    }
+
     @Test
     fun pausedTimeIsNotCounted() = runBlocking {
         repo.start("alice", "DSA")

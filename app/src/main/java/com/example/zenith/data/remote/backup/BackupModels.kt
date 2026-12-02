@@ -30,6 +30,59 @@ data class BackupSettings(val customCategories: List<String>, val goalMinutes: I
         return MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
     }
+
+    /**
+     * The security rules cap the joined subject list (50 names of 20 characters plus separators),
+     * but the app does not cap the number of subjects. Keeps the oldest subjects that fit.
+     */
+    fun fitted(): BackupSettings {
+        var length = 0
+        val kept = customCategories.takeWhile { name ->
+            val next = length + name.length + if (length == 0) 0 else 1
+            (next <= BackupSanitizer.MAX_SUBJECT_LIST).also { fits -> if (fits) length = next }
+        }
+        return if (kept.size == customCategories.size) this else copy(customCategories = kept)
+    }
+}
+
+// Brings a row inside the limits of the cloud rules before it is uploaded, so one odd row (an
+// old version's data, a Stop just past the 12 h cap) can never make the cloud refuse a whole batch.
+object BackupSanitizer {
+    const val MAX_NOTE = 500
+    const val MAX_CATEGORY = 20
+    const val MAX_SECONDS = 43_200
+    const val MAX_ZONE = 64
+    const val MAX_SEGMENT = 400
+    const val MAX_SUBJECT_LIST = 1_050
+
+    private val DATE = Regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    private val KEY = Regex("^[A-Za-z0-9_-]{1,100}$")
+    private val LEGACY_KEY = Regex("^L[0-9]{1,16}$")
+
+    /** The row clamped to the limits, or null when it can never be accepted (it is then skipped, not retried). */
+    fun fit(doc: SessionDoc): SessionDoc? {
+        if (doc.category.isBlank()) return null
+        if (!DATE.matches(doc.date)) return null
+        if (doc.segmentIndex !in 0..MAX_SEGMENT) return null
+        if (doc.startTime <= 0 || doc.durationSeconds < 0) return null
+        if (!KEY.matches(doc.key)) return null
+        if (doc.clientSessionId != null && doc.clientSessionId.length > 64) return null
+        if (doc.clientSessionId == null && !LEGACY_KEY.matches(doc.key)) return null
+        return doc.copy(
+            category = doc.category.safeTake(MAX_CATEGORY),
+            note = doc.note.safeTake(MAX_NOTE),
+            durationSeconds = doc.durationSeconds.coerceAtMost(MAX_SECONDS),
+            zoneId = if (doc.zoneId.length > MAX_ZONE) "" else doc.zoneId,
+            endTime = maxOf(doc.endTime, doc.startTime)
+        )
+    }
+
+    // Never cut an emoji (a surrogate pair) in half.
+    private fun String.safeTake(max: Int): String {
+        if (length <= max) return this
+        val cut = if (this[max - 1].isHighSurrogate()) max - 1 else max
+        return substring(0, cut)
+    }
 }
 
 object SessionKeys {

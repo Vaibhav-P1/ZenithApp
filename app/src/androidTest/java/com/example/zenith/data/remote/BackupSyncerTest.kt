@@ -10,6 +10,7 @@ import com.example.zenith.data.remote.backup.BackupGate
 import com.example.zenith.data.remote.backup.BackupRead
 import com.example.zenith.data.remote.backup.BackupSettings
 import com.example.zenith.data.remote.backup.BackupSyncer
+import com.example.zenith.data.remote.backup.RestoreMarker
 import com.example.zenith.data.remote.backup.SessionBackupGateway
 import com.example.zenith.data.remote.backup.SessionDoc
 import com.example.zenith.data.repository.GoalRepository
@@ -41,18 +42,23 @@ internal class FakeBackupGateway : SessionBackupGateway {
     val sessionWrites = mutableListOf<Pair<String, List<SessionDoc>>>()   // uid to the docs of one batch
     val settingsWrites = mutableListOf<Pair<String, BackupSettings>>()
     var fetches = 0
+    val deniedKeys = mutableSetOf<String>()    // documents the rules would refuse (a batch containing one is refused whole)
+    var fetchDelayMs = 0L
 
     override suspend fun fetchAll(uid: String): BackupRead {
         fetches++
         if (hang) CompletableDeferred<Unit>().await()
+        if (fetchDelayMs > 0) kotlinx.coroutines.delay(fetchDelayMs)
         return readOutcome ?: BackupRead.Ok(sessions[uid]?.values?.toList() ?: emptyList(), settings[uid])
     }
 
     override suspend fun writeSessions(uid: String, docs: List<SessionDoc>): GatewayWrite {
         if (hang) CompletableDeferred<Unit>().await()
         sessionWrites += uid to docs
-        if (writeOutcome == GatewayWrite.Ok) docs.forEach { sessions.getOrPut(uid) { mutableMapOf() }[it.key] = it }
-        return writeOutcome
+        if (writeOutcome != GatewayWrite.Ok) return writeOutcome
+        if (docs.any { it.key in deniedKeys }) return GatewayWrite.Denied
+        docs.forEach { sessions.getOrPut(uid) { mutableMapOf() }[it.key] = it }
+        return GatewayWrite.Ok
     }
 
     override suspend fun writeSettings(uid: String, settings: BackupSettings, updatedAt: Long): GatewayWrite {
@@ -61,6 +67,14 @@ internal class FakeBackupGateway : SessionBackupGateway {
         if (writeOutcome == GatewayWrite.Ok) this.settings[uid] = settings
         return writeOutcome
     }
+}
+
+// "Restored on this install" marker kept outside Android's own backup, in memory for the tests.
+internal class FakeRestoreMarker : RestoreMarker {
+    private val set = mutableSetOf<String>()
+    override fun isSet(uid: String) = uid in set
+    override fun set(uid: String) { set += uid }
+    fun clear() = set.clear()
 }
 
 // A minimal leaderboard cloud for the tests that run both syncers together.
@@ -98,15 +112,23 @@ class BackupSyncerTest {
         goals = GoalRepository(db, owner, repo, date)
         gateway = FakeBackupGateway()
         gate = BackupGate()
-        syncer = BackupSyncer(db, owner, gateway, timeoutMs = 300, nowMs = { 1_000L }, gate = gate)
+        marker = FakeRestoreMarker()
+        syncer = BackupSyncer(
+            db, owner, gateway, timeoutMs = 300, nowMs = { 1_000L }, gate = gate,
+            marker = marker, isOnline = { online }
+        )
     }
 
     @After
     fun tearDown() = db.close()
 
+    private var online = true
+    private lateinit var marker: FakeRestoreMarker
+
     // The upload path assumes the account's backup was already merged into this install.
     private suspend fun restored(uid: String) {
         db.syncStateDao.insertIfAbsent(SyncState(uid, dirty = false, lastSyncedAt = 0, lastError = null, backupRestored = true))
+        marker.set(uid)
     }
 
     private suspend fun add(uid: String, id: String, seconds: Int = 600, note: String = "", segment: Int = 0, clientId: String? = id) =
@@ -513,6 +535,124 @@ class BackupSyncerTest {
 
         assertEquals(64_200L, db.syncStateDao.get("alice")!!.cloudOffsetSeconds)
         assertEquals(64_800L, board.cloud["allTime"])
+    }
+
+
+    // ── Review fixes: bad rows, offline, slow restore, Auto Backup ─────────────
+
+    private suspend fun addRaw(uid: String, id: String, category: String = "DSA", seconds: Int = 600, note: String = "", date: String = "2026-10-09") =
+        db.sessionDao.insertSession(
+            StudySession(
+                category = category, durationSeconds = seconds, startTime = id.hashCode().toLong().let { if (it < 0) -it else it } + 1,
+                endTime = 2_000_000_000L, note = note, date = date, ownerUid = uid, clientSessionId = id, segmentIndex = 0, zoneId = "UTC"
+            )
+        )
+
+    @Test
+    fun aRowThatCanNeverMeetTheRulesIsSkippedNotRetriedForever() = runBlocking {
+        restored("alice")
+        addRaw("alice", "good1"); addRaw("alice", "bad", category = ""); addRaw("alice", "good2")
+
+        assertEquals(SyncResult.Synced, syncer.syncIfDirty())
+
+        assertEquals(setOf("good1_0", "good2_0"), gateway.sessions["alice"]!!.keys)
+        assertEquals("the unfixable row leaves the queue instead of blocking it", 0, db.sessionDao.dirtyCount("alice"))
+    }
+
+    @Test
+    fun oversizedValuesAreClampedBeforeUpload() = runBlocking {
+        restored("alice")
+        addRaw("alice", "big", seconds = 43_230, note = "n".repeat(600), category = "c".repeat(30))
+
+        syncer.syncIfDirty()
+
+        val doc = gateway.sessions["alice"]!!.values.single()
+        assertEquals(43_200, doc.durationSeconds)
+        assertEquals(500, doc.note.length)
+        assertEquals(20, doc.category.length)
+    }
+
+    @Test
+    fun oneRefusedDocumentDoesNotBlockTheRestOfTheBackup() = runBlocking {
+        restored("alice")
+        repeat(10) { addRaw("alice", "s$it") }
+        gateway.deniedKeys += "s4_0"
+
+        assertEquals(SyncResult.Synced, syncer.syncIfDirty())
+
+        assertEquals(9, gateway.sessions["alice"]!!.size)
+        assertFalse(gateway.sessions["alice"]!!.containsKey("s4_0"))
+        assertEquals("the refused row is dropped from the queue", 0, db.sessionDao.dirtyCount("alice"))
+    }
+
+    @Test
+    fun everythingRefusedKeepsEveryRowQueued() = runBlocking {
+        restored("alice")
+        repeat(10) { addRaw("alice", "s$it") }
+        gateway.writeOutcome = GatewayWrite.Denied
+
+        assertEquals(SyncResult.Failed("PERMISSION_DENIED"), syncer.syncIfDirty())
+        assertEquals("a global refusal (rules not deployed) must not discard anything", 10, db.sessionDao.dirtyCount("alice"))
+    }
+
+    @Test
+    fun failuresAreRecordedForSupport() = runBlocking {
+        restored("alice")
+        addRaw("alice", "one")
+        gateway.writeOutcome = GatewayWrite.Denied
+
+        syncer.syncIfDirty()
+
+        assertEquals("BACKUP_PERMISSION_DENIED", db.syncStateDao.get("alice")!!.lastError)
+    }
+
+    @Test
+    fun nothingIsQueuedInTheCloudLibraryWhileOffline() = runBlocking {
+        restored("alice")
+        addRaw("alice", "one")
+        online = false
+
+        assertEquals(SyncResult.Offline, syncer.syncIfDirty())
+
+        assertTrue("no write may be queued by the cloud library while offline", gateway.sessionWrites.isEmpty())
+        assertEquals(0, gateway.fetches)
+        assertEquals(1, db.sessionDao.dirtyCount("alice"))
+    }
+
+    @Test
+    fun aSlowButWorkingRestoreIsNotCutOffByTheWriteTimeout() = runBlocking {
+        putRemote("alice", doc("a"))
+        gateway.fetchDelayMs = 700          // longer than the 300 ms write timeout, shorter than the restore's
+
+        assertEquals(SyncResult.Synced, syncer.syncIfDirty())
+
+        assertTrue(db.syncStateDao.get("alice")!!.backupRestored)
+    }
+
+    @Test
+    fun anAutoBackedUpRestoredFlagWithoutTheInstallMarkerStillMergesTheCloud() = runBlocking {
+        // Android's own backup brought the Room file (flag = 1) to a new phone; the marker is not part of it.
+        restored("alice")
+        marker.clear()
+        putRemote("alice", doc("from-the-cloud", note = "written after the Android backup"))
+
+        syncer.syncIfDirty()
+
+        assertEquals(1, gateway.fetches)
+        assertEquals("written after the Android backup", repo.getAllSessions().first().single().note)
+        assertTrue(marker.isSet("alice"))
+    }
+
+    @Test
+    fun tooManyCustomSubjectsAreTrimmedToWhatTheRulesAllow() = runBlocking {
+        restored("alice")
+        repeat(60) { repo.addCategory("subject-number-%02d-padding".format(it).take(20)) }
+
+        syncer.syncIfDirty()
+
+        val uploaded = gateway.settings["alice"]!!.customCategories.joinToString("\n")
+        assertTrue("was ${uploaded.length}", uploaded.length <= 1050)
+        assertTrue(gateway.settings["alice"]!!.customCategories.isNotEmpty())
     }
 
     // ── Accounts ────────────────────────────────────────────────────────────

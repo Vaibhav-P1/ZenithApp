@@ -85,6 +85,19 @@ class HistoryViewModelTest {
         assertNull(vm.pendingUndo.value)
     }
 
+    // Review finding: a note edited here only reached the cloud copy on the next trigger, so wiping
+    // the phone right after losing the edit. Every edit that the backup carries requests a sync.
+    @Test
+    fun editingANoteRequestsASync() = runBlocking<Unit> {
+        add("a", 600)
+        val entry = awaitSessionCount(1).single().sessions.single()
+
+        vm.editNote(entry, "revised graphs")
+
+        withTimeout(5_000) { while (scheduler.requests == 0) kotlinx.coroutines.delay(20) }
+        assertEquals(1, scheduler.requests)
+    }
+
     @Test
     fun committingTheDeleteRequestsASyncAndClosesUndo() = runBlocking<Unit> {
         add("a", 600)

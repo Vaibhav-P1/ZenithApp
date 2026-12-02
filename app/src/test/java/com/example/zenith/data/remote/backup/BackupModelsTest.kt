@@ -99,6 +99,56 @@ class BackupModelsTest {
         assertEquals(MergeAction.KeepLocal, BackupMerge.decide(local, session(updatedAt = 4_000).toDoc()))
     }
 
+    // ── Fitting a row to the cloud rules before upload ─────────────────────────
+
+    @Test
+    fun aValidRowIsUnchanged() {
+        val doc = session().toDoc()
+        assertEquals(doc, BackupSanitizer.fit(doc))
+    }
+
+    @Test
+    fun oversizedValuesAreClamped() {
+        val doc = session(note = "n".repeat(600)).toDoc().copy(durationSeconds = 43_230, category = "c".repeat(30), zoneId = "z".repeat(80))
+        val fitted = BackupSanitizer.fit(doc)!!
+        assertEquals(43_200, fitted.durationSeconds)
+        assertEquals(500, fitted.note.length)
+        assertEquals(20, fitted.category.length)
+        assertEquals("", fitted.zoneId)
+    }
+
+    @Test
+    fun endBeforeStartIsRepaired() {
+        val doc = session().toDoc().copy(startTime = 5_000, endTime = 4_000)
+        assertEquals(5_000L, BackupSanitizer.fit(doc)!!.endTime)
+    }
+
+    @Test
+    fun rowsThatCanNeverFitAreRejected() {
+        val ok = session().toDoc()
+        assertNull(BackupSanitizer.fit(ok.copy(category = "")))
+        assertNull(BackupSanitizer.fit(ok.copy(category = "   ")))
+        assertNull(BackupSanitizer.fit(ok.copy(date = "1.10.2026")))
+        assertNull(BackupSanitizer.fit(ok.copy(segmentIndex = 401)))
+        assertNull(BackupSanitizer.fit(ok.copy(startTime = 0)))
+        assertNull(BackupSanitizer.fit(ok.copy(durationSeconds = -5)))
+    }
+
+    @Test
+    fun subjectListIsTrimmedToTheRuleLimit() {
+        val many = (1..60).map { "subject-number-$it".take(20) }
+        val fitted = BackupSettings(many, 60).fitted()
+        assertTrue(fitted.customCategories.joinToString("\n").length <= 1050)
+        assertEquals("the oldest subjects are kept", many.first(), fitted.customCategories.first())
+        assertEquals(60, fitted.goalMinutes)
+    }
+
+    @Test
+    fun aShortSubjectListIsUntouched() {
+        val s = BackupSettings(listOf("Art", "Maths"), null)
+        assertEquals(s, s.fitted())
+    }
+
     // ── Settings fingerprint ────────────────────────────────────────────────
 
     @Test

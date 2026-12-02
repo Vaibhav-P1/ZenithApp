@@ -113,6 +113,12 @@ test('a note of 500 characters is accepted, 501 is not', async () => {
   await assertFails(setDoc(sessionRef(alice(), 'alice', KEY), session({ note: 'x'.repeat(501) })))
 })
 
+test('notes in other scripts and with emoji follow the same limit the app enforces', async () => {
+  // The app counts UTF-16 units (Kotlin String.length), at most 500. The rules must accept everything the app can send.
+  await assertSucceeds(setDoc(sessionRef(alice(), 'alice', KEY), session({ note: 'न'.repeat(500) })))
+  await assertSucceeds(setDoc(sessionRef(alice(), 'alice', KEY), session({ note: '😀'.repeat(250) })))   // 250 emoji = 500 UTF-16 units
+})
+
 test('an empty note is fine, a blank category is not', async () => {
   await assertSucceeds(setDoc(sessionRef(alice(), 'alice', KEY), session({ note: '' })))
   await assertFails(setDoc(sessionRef(alice(), 'alice', KEY), session({ category: '' })))

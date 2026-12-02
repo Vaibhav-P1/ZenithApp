@@ -10,6 +10,7 @@ import com.example.zenith.data.repository.AchievementsProvider
 import com.example.zenith.data.remote.backup.BackupGate
 import com.example.zenith.domain.achievements.NewUnlocks
 import com.example.zenith.domain.achievements.UnlockGate
+import com.example.zenith.domain.achievements.UnlockWatcher
 import com.example.zenith.domain.model.Achievement
 import com.example.zenith.data.local.entity.Category
 import com.example.zenith.data.repository.ActiveSessionRepository
@@ -73,24 +74,15 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     // ── Achievement unlocked moment (per account) ───────────────────────────
-    // The first time an account is seen, everything already unlocked is recorded silently.
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val unlockToShow: StateFlow<Achievement?> = currentOwner.uid
-        .distinctUntilChanged()
-        .flatMapLatest { uid ->
-            if (uid == null) flowOf(null)
-            else combine(
-                achievementsProvider.achievements, seenStore.seen(uid),
-                repository.backupRestored(), backupGate.blocked
-            ) { list, seen, restored, blocked ->
-                // Wait for the cloud backup to be merged: restored achievements are recorded silently.
-                if (!UnlockGate.isOpen(restored, uid in blocked)) return@combine null
-                val unlocked = list.filter { it.isUnlocked }.map { it.id }.toSet()
-                val check = NewUnlocks.check(unlocked, seen)
-                if (seen == null) seenStore.save(uid, check.seenAfter)
-                check.toShow.firstOrNull()?.let { id -> list.firstOrNull { it.id == id } }
-            }
-        }
+    // The first time an account is seen, everything already unlocked is recorded silently, and
+    // only after its cloud backup has been merged (see UnlockWatcher).
+    val unlockToShow: StateFlow<Achievement?> = UnlockWatcher(
+        achievements = achievementsProvider.achievements,
+        seenIds = seenStore::seen,
+        saveSeen = seenStore::save,
+        backupRestored = { repository.backupRestored() },
+        blocked = backupGate.blocked
+    ).watch(currentOwner.uid)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** Marks [id] as celebrated for the signed-in account, so it is never shown again. */
@@ -254,9 +246,12 @@ class HomeViewModel @Inject constructor(
 
     // Progress toward the account daily goal
     // ── First sign-in goal sheet: shown once per account, until a goal is saved ──
-    val showGoalSetup: StateFlow<Boolean> = goalRepository.hasChosenGoal()
-        .map { it == false }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    // It waits for the cloud backup to be merged, so a wiped phone cannot overwrite the backed-up goal.
+    val showGoalSetup: StateFlow<Boolean> = combine(
+        goalRepository.hasChosenGoal(), repository.backupRestored(), backupGate.blocked, currentOwner.uid
+    ) { chosen, restored, blocked, uid ->
+        chosen == false && UnlockGate.goalSheetMayShow(restored, uid != null && uid in blocked)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     /** Saves the chosen goal; that writes the account's goal row, which hides the sheet for good. */
     fun chooseGoal(minutes: Int) {

@@ -32,28 +32,28 @@ interface StudySessionDao {
     // schema v4) are addressed by id. All of these are scoped to the owner and return the number
     // of rows changed, so 0 means "not yours / not found / already in that state".
 
-    @Query("UPDATE study_sessions SET deletedAt = :nowMs, updatedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
+    @Query("UPDATE study_sessions SET deletedAt = :nowMs, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
     suspend fun softDeleteByClientSession(ownerUid: String, clientSessionId: String, nowMs: Long): Int
 
-    @Query("UPDATE study_sessions SET deletedAt = :nowMs, updatedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
+    @Query("UPDATE study_sessions SET deletedAt = :nowMs, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
     suspend fun softDeleteById(ownerUid: String, id: Int, nowMs: Long): Int
 
-    @Query("UPDATE study_sessions SET deletedAt = NULL, updatedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NOT NULL AND clientSessionId = :clientSessionId")
+    @Query("UPDATE study_sessions SET deletedAt = NULL, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = :ownerUid AND deletedAt IS NOT NULL AND clientSessionId = :clientSessionId")
     suspend fun restoreByClientSession(ownerUid: String, clientSessionId: String, nowMs: Long): Int
 
-    @Query("UPDATE study_sessions SET deletedAt = NULL, updatedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NOT NULL AND id = :id")
+    @Query("UPDATE study_sessions SET deletedAt = NULL, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = :ownerUid AND deletedAt IS NOT NULL AND id = :id")
     suspend fun restoreById(ownerUid: String, id: Int, nowMs: Long): Int
 
-    @Query("UPDATE study_sessions SET category = :category, updatedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
+    @Query("UPDATE study_sessions SET category = :category, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
     suspend fun updateCategoryByClientSession(ownerUid: String, clientSessionId: String, category: String, nowMs: Long): Int
 
-    @Query("UPDATE study_sessions SET category = :category, updatedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
+    @Query("UPDATE study_sessions SET category = :category, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
     suspend fun updateCategoryById(ownerUid: String, id: Int, category: String, nowMs: Long): Int
 
-    @Query("UPDATE study_sessions SET note = :note, updatedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
+    @Query("UPDATE study_sessions SET note = :note, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND clientSessionId = :clientSessionId")
     suspend fun updateNoteByClientSession(ownerUid: String, clientSessionId: String, note: String, nowMs: Long): Int
 
-    @Query("UPDATE study_sessions SET note = :note, updatedAt = :nowMs WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
+    @Query("UPDATE study_sessions SET note = :note, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = :ownerUid AND deletedAt IS NULL AND id = :id")
     suspend fun updateNoteById(ownerUid: String, id: Int, note: String, nowMs: Long): Int
 
     // ── Reads — Flow based (auto-update UI on data change) ───────────────
@@ -149,7 +149,7 @@ interface StudySessionDao {
     fun legacySessionStats(): Flow<LegacySessionStats>
 
     // Assign every unassigned session to one account. Returns how many moved.
-    @Query("UPDATE study_sessions SET ownerUid = :ownerUid, updatedAt = :nowMs WHERE ownerUid = ''")
+    @Query("UPDATE study_sessions SET ownerUid = :ownerUid, updatedAt = MAX(:nowMs, updatedAt + 1, syncedAt + 1) WHERE ownerUid = ''")
     suspend fun claimUnassigned(ownerUid: String, nowMs: Long): Int
 
     @Query("DELETE FROM study_sessions WHERE ownerUid = ''")

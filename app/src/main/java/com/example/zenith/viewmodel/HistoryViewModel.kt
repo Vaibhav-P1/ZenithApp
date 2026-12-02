@@ -79,6 +79,10 @@ class HistoryViewModel @Inject constructor(
     }
 
     fun editNote(session: LoggedSession, note: String, onResult: (EditResult) -> Unit = {}) {
-        viewModelScope.launch { onResult(repository.updateNote(session.first, note)) }
+        viewModelScope.launch {
+            val result = repository.updateNote(session.first, note)
+            if (result == EditResult.Success) syncScheduler.requestSync()   // the note is part of the cloud backup
+            onResult(result)
+        }
     }
 }

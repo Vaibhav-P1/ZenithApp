@@ -162,7 +162,11 @@ class ActiveSessionRepository @Inject constructor(
             .map { RunInterval(it.startWallMs, it.endWallMs) }
             .toMutableList()
         if (s.state == ActiveSession.STATE_RUNNING) {
-            val openMs = openIntervalMs(s).coerceAtLeast(0L)
+            // The service checks the 12 h cap only every 30 s, so a Stop just after the cap must not
+            // save more than the cap (the cloud copy and the product rule both forbid it).
+            val closedMs = intervals.sumOf { it.endMs - it.startMs }
+            val room = (TimerRecovery.MAX_ACTIVE_MS - closedMs).coerceAtLeast(0L)
+            val openMs = openIntervalMs(s).coerceAtLeast(0L).coerceAtMost(room)
             if (openMs > 0) intervals += RunInterval(s.lastResumeWallMs, s.lastResumeWallMs + openMs)
         }
 
