@@ -212,7 +212,9 @@ private fun GoalCard(report: DayReport) {
                 .background(Color(0x12FFFFFF))
                 .semantics { contentDescription = description }
         ) {
-            val fraction = (report.totalSeconds.toFloat() / report.goalSeconds).coerceIn(0f, 1f)
+            val fraction = com.example.zenith.ui.components.animatedFill(
+                (report.totalSeconds.toFloat() / report.goalSeconds).coerceIn(0f, 1f)
+            )
             Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(if (met) ZenithEmerald else ZenithAmber))
         }
     }

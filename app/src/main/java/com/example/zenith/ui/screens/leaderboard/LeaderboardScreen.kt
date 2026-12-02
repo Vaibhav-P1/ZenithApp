@@ -1,5 +1,23 @@
 package com.example.zenith.ui.screens.leaderboard
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +81,7 @@ fun LeaderboardScreen(
     val entries        by viewModel.leaderboardEntries.collectAsStateWithLifecycle()
     val isLoading      by viewModel.isLoading.collectAsStateWithLifecycle()
     val loadError      by viewModel.loadError.collectAsStateWithLifecycle()
+    val isRefreshing   by viewModel.isRefreshing.collectAsStateWithLifecycle()
 
     LeaderboardContent(
         period = selectedPeriod,
@@ -70,10 +89,13 @@ fun LeaderboardScreen(
         isLoading = isLoading,
         loadError = loadError,
         onPeriodSelect = viewModel::onPeriodSelect,
-        onRetry = viewModel::retry
+        onRetry = viewModel::retry,
+        isRefreshing = isRefreshing,
+        onRefresh = viewModel::refresh
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LeaderboardContent(
     period: LeaderboardPeriod,
@@ -81,7 +103,9 @@ fun LeaderboardContent(
     isLoading: Boolean,
     loadError: Boolean,
     onPeriodSelect: (LeaderboardPeriod) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = onRetry
 ) {
     val me = entries.firstOrNull { it.isCurrentUser }
     val window = BoardWindow.of(entries)
@@ -119,15 +143,15 @@ fun LeaderboardContent(
                 onSelect = onPeriodSelect
             )
 
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = onRefresh,
+                modifier = Modifier.fillMaxSize()
+            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when {
-                isLoading -> CenteredState {
-                    val loading = stringResource(R.string.leaderboard_loading)
-                    CircularProgressIndicator(
-                        color = ZenithPlatinum,
-                        strokeWidth = 1.5.dp,
-                        modifier = Modifier.size(32.dp).semantics { contentDescription = loading }
-                    )
-                }
+                // Shimmering placeholder rows instead of a bare spinner.
+                isLoading -> SkeletonBoard()
 
                 // Could not load: say so and offer a retry, never show it as "empty".
                 loadError -> CenteredState {
@@ -158,12 +182,62 @@ fun LeaderboardContent(
                                 modifier = Modifier.padding(top = 2.dp)
                             )
                         }
-                        items(window.top, key = { it.userId }) { LeaderboardRow(it) }
-                        window.gap?.let { gap -> item { GapMarker(gap) } }
-                        window.me?.let { mine -> item(key = mine.userId) { LeaderboardRow(mine) } }
+                        // Rows are keyed by account, so after a refresh they slide to their new ranks.
+                        itemsIndexed(window.top, key = { _, it -> it.userId }) { index, entry ->
+                            LeaderboardRow(entry, Modifier.animateItem(placementSpec = rowPlacement()).staggerIn(index, period))
+                        }
+                        window.gap?.let { gap -> item(key = "gap") { GapMarker(gap) } }
+                        window.me?.let { mine ->
+                            item(key = mine.userId) {
+                                LeaderboardRow(mine, Modifier.animateItem(placementSpec = rowPlacement()))
+                            }
+                        }
                     }
                 }
             }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rowPlacement(): androidx.compose.animation.core.FiniteAnimationSpec<androidx.compose.ui.unit.IntOffset>? =
+    if (LocalMotionPolicy.current == MotionPolicy.Reduced) null
+    else tween(600, easing = ZenithMotion.Emphasized)
+
+// The first 8 rows rise in 50 ms apart when the board opens or the period changes.
+@Composable
+private fun Modifier.staggerIn(index: Int, period: LeaderboardPeriod): Modifier {
+    if (index >= 8 || LocalMotionPolicy.current == MotionPolicy.Reduced) return this
+    val progress = remember(period) { Animatable(0f) }
+    LaunchedEffect(period) {
+        progress.animateTo(1f, tween(480, delayMillis = index * 50, easing = ZenithMotion.Emphasized))
+    }
+    return graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 14.dp.toPx()
+    }
+}
+
+// Placeholder rank card and rows that shimmer while the board loads; still with animations off.
+@Composable
+private fun SkeletonBoard() {
+    val loading = stringResource(R.string.leaderboard_loading)
+    val reduced = LocalMotionPolicy.current == MotionPolicy.Reduced
+    val shimmer = if (reduced) 0.6f else rememberInfiniteTransition(label = "skeleton").animateFloat(
+        initialValue = 0.35f, targetValue = 0.8f,
+        animationSpec = infiniteRepeatable(tween(600), RepeatMode.Reverse),
+        label = "skeletonAlpha"
+    ).value
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = loading }
+    ) {
+        Box(Modifier.fillMaxWidth().height(84.dp).graphicsLayer { alpha = shimmer }.clip(ShapeLarge).background(ZenithSurfaceVar))
+        Spacer(Modifier.height(6.dp))
+        repeat(6) {
+            Box(Modifier.fillMaxWidth().height(60.dp).graphicsLayer { alpha = shimmer }.clip(ShapeMedium).background(ZenithSurface))
         }
     }
 }
@@ -221,7 +295,17 @@ private fun YourRankCard(me: LeaderboardEntry?, gap: RankGap?) {
     ) {
         Column {
             Text(stringResource(R.string.leaderboard_your_rank), style = MaterialTheme.typography.labelMedium, color = ZenithAmber, fontWeight = FontWeight.SemiBold)
-            Text("#${me.rank}", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraLight), color = ZenithPlatinum)
+            // A new rank slides up into place.
+            AnimatedContent(
+                targetState = me.rank,
+                transitionSpec = {
+                    (slideInVertically(ZenithMotion.springSoft()) { it } + fadeIn()) togetherWith
+                        (slideOutVertically(tween(ZenithMotion.QUICK)) { -it } + fadeOut(tween(ZenithMotion.QUICK)))
+                },
+                label = "yourRank"
+            ) { rank ->
+                Text("#$rank", style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraLight), color = ZenithPlatinum)
+            }
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(duration, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Light), color = ZenithPlatinum)
@@ -238,7 +322,7 @@ private fun YourRankCard(me: LeaderboardEntry?, gap: RankGap?) {
 // ── One row ──────────────────────────────────────────────────────────────────
 
 @Composable
-private fun LeaderboardRow(entry: LeaderboardEntry) {
+private fun LeaderboardRow(entry: LeaderboardEntry, modifier: Modifier = Modifier) {
     val duration = formatDuration(entry.totalSeconds)
     val description = stringResource(
         if (entry.isCurrentUser) R.string.leaderboard_row_description_you else R.string.leaderboard_row_description,
@@ -248,7 +332,7 @@ private fun LeaderboardRow(entry: LeaderboardEntry) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(60.dp)
             .clip(shape)

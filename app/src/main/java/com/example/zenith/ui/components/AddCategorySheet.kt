@@ -118,6 +118,13 @@ fun AddCategorySheet(
             }
         }
 
+        // Deleting is a long press on Home, which nobody would guess; say it once here.
+        Text(
+            text = context.getString(R.string.category_delete_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = ZenithMuted
+        )
+
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ZenithSpacing.md)) {
             ZenithButton(
                 text = context.getString(R.string.action_cancel),

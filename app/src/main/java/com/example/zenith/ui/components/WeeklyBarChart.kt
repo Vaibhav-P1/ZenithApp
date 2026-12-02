@@ -1,7 +1,20 @@
 package com.example.zenith.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import com.example.zenith.ui.util.ZenithHaptic
+import com.example.zenith.ui.util.rememberHaptics
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,22 +64,51 @@ fun WeeklyBarChart(
     val scaleMax = maxOf(data.maxOf { it.seconds }, goalSeconds, 1)
     val goalFraction = goalSeconds.toFloat() / scaleMax
     val description = chartDescription(data, goalSeconds)
+    val haptics = rememberHaptics()
+
+    // Bars grow from zero 50 ms apart on first show, and glide to new heights when the data changes.
+    val reduced = LocalMotionPolicy.current == MotionPolicy.Reduced
+    val ratios = data.map { it.seconds.toFloat() / scaleMax }
+    val animated = remember(data.size) { List(data.size) { Animatable(0f) } }
+    LaunchedEffect(ratios) {
+        animated.forEachIndexed { i, bar ->
+            launch {
+                if (reduced) bar.snapTo(ratios[i])
+                else bar.animateTo(ratios[i], tween(ZenithMotion.DATA, delayMillis = i * 50, easing = ZenithMotion.Emphasized))
+            }
+        }
+    }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(ChartHeight)
                 .semantics { contentDescription = description }
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val gap = 10.dp.toPx()
+            val gapDp = 10.dp
+            val barWidthDp = (maxWidth - gapDp * (data.size - 1)) / data.size
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    // Tapping a bar selects its day, like tapping the label under it.
+                    .pointerInput(data) {
+                        detectTapGestures { tap ->
+                            val gap = gapDp.toPx()
+                            val barWidth = (size.width - gap * (data.size - 1)) / data.size
+                            val index = (tap.x / (barWidth + gap)).toInt().coerceIn(0, data.lastIndex)
+                            haptics(ZenithHaptic.Tick)
+                            onDaySelect(data[index])
+                        }
+                    }
+            ) {
+                val gap = gapDp.toPx()
                 val barWidth = (size.width - gap * (data.size - 1)) / data.size
                 val corner = CornerRadius(8.dp.toPx(), 8.dp.toPx())
 
                 data.forEachIndexed { index, day ->
                     val x = index * (barWidth + gap)
-                    val ratio = day.seconds.toFloat() / scaleMax
+                    val ratio = animated.getOrNull(index)?.value ?: 0f
                     val barHeight = (size.height * ratio).coerceAtLeast(if (day.seconds > 0) 6.dp.toPx() else 3.dp.toPx())
                     val color = when {
                         day.isToday -> ZenithAmber
@@ -103,6 +145,38 @@ fun WeeklyBarChart(
                         .offset(y = ChartHeight * (1f - goalFraction) - 20.dp)
                 )
             }
+
+            // The selected bar's value pops up above it.
+            val selectedIndex = data.indexOfFirst { it.dateStr == selectedDay?.dateStr }
+            if (selectedIndex >= 0 && data[selectedIndex].seconds > 0) {
+                val barTop = ChartHeight * (animated.getOrNull(selectedIndex)?.value ?: 0f)
+                val pop = remember(selectedIndex) { Animatable(if (reduced) 1f else 0.85f) }
+                LaunchedEffect(selectedIndex) { pop.animateTo(1f, ZenithMotion.springSoft()) }
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
+                    modifier = Modifier
+                        .offset(
+                            x = (barWidthDp + gapDp) * selectedIndex + barWidthDp / 2 - 36.dp,
+                            y = ChartHeight - barTop - 36.dp
+                        )
+                        .width(72.dp)
+                        .height(30.dp)
+                        .graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = pop.value }
+                        .clearAndSetSemantics { }
+                ) {
+                    Text(
+                        text = formatShort(data[selectedIndex].seconds),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ZenithPlatinum,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(ShapeSmall)
+                            .background(ZenithContainerHigh)
+                            .border(1.dp, ZenithBorderMid, ShapeSmall)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
 
         // Day labels double as the tap targets.
@@ -114,7 +188,10 @@ fun WeeklyBarChart(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = ZenithSpacing.minTouchTarget)
-                        .clickable(role = Role.Button) { onDaySelect(day) }
+                        .clickable(role = Role.Button) {
+                            if (!isSelected) haptics(ZenithHaptic.Tick)
+                            onDaySelect(day)
+                        }
                         .semantics {
                             contentDescription = dayName(day, long = true)
                             selected = isSelected

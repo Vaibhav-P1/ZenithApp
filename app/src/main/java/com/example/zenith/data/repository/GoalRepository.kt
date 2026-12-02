@@ -32,6 +32,14 @@ class GoalRepository @Inject constructor(
             else db.dailyGoalDao.observeMinutes(uid).map { it ?: DailyGoalLimits.DEFAULT_MINUTES }
         }.distinctUntilChanged()
 
+    /** Whether this account ever chose a goal (drives the first-sign-in goal sheet); null when signed out. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun hasChosenGoal(): Flow<Boolean?> =
+        owner.uid.distinctUntilChanged().flatMapLatest { uid ->
+            if (uid == null) flowOf(null)
+            else db.dailyGoalDao.observeMinutes(uid).map { it != null }
+        }.distinctUntilChanged()
+
     /** Saves the goal (clamped to the allowed range). False when nobody is signed in. */
     suspend fun setGoalMinutes(minutes: Int): Boolean {
         val uid = owner.currentUid() ?: return false

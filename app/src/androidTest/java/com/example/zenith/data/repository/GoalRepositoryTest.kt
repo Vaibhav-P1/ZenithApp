@@ -14,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -85,6 +86,30 @@ class GoalRepositoryTest {
         assertEquals(60, goals.goalMinutes().first())
         owner.signIn("alice")
         assertEquals(60, goals.goalMinutes().first())
+    }
+
+    // ── First sign-in goal sheet (Part 5): shown while the account has never chosen a goal ──
+
+    @Test
+    fun hasChosenGoalIsNullWhenSignedOut() = runBlocking {
+        owner.signIn(null)
+        assertNull(goals.hasChosenGoal().first())
+    }
+
+    @Test
+    fun hasChosenGoalIsFalseUntilSet() = runBlocking {
+        assertEquals(false, goals.hasChosenGoal().first())
+        goals.setGoalMinutes(90)
+        assertEquals(true, goals.hasChosenGoal().first())
+    }
+
+    @Test
+    fun goalChoiceIsPerAccount() = runBlocking {
+        goals.setGoalMinutes(90)
+        owner.signIn("bob")
+        assertEquals(false, goals.hasChosenGoal().first())
+        owner.signIn("alice")
+        assertEquals(true, goals.hasChosenGoal().first())
     }
 
     @Test

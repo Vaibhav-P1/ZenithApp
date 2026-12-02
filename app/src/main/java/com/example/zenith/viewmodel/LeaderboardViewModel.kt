@@ -26,19 +26,24 @@ class LeaderboardViewModel @Inject constructor(
 
     private val retryTick = MutableStateFlow(0)
 
+    // Pull to refresh: the board stays on screen until the fresh answer replaces it.
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
     // null while the first answer for the selected period is on its way
     @OptIn(ExperimentalCoroutinesApi::class)
     private val result: StateFlow<LeaderboardResult?> =
         combine(_selectedPeriod, retryTick) { period, _ -> period }
             .flatMapLatest { period -> gateway.observe(period).map<LeaderboardResult, LeaderboardResult?> { it }.onStart { emit(null) } }
+            .onEach { if (it != null) _isRefreshing.value = false }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val leaderboardEntries: StateFlow<List<LeaderboardEntry>> = result
+        .filter { it != null || !_isRefreshing.value }   // a refresh keeps the old rows meanwhile
         .map { (it as? LeaderboardResult.Data)?.entries ?: emptyList() }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val isLoading: StateFlow<Boolean> = result
-        .map { it == null }
+    val isLoading: StateFlow<Boolean> = combine(result, _isRefreshing) { r, refreshing -> r == null && !refreshing }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     val loadError: StateFlow<Boolean> = result
@@ -50,6 +55,12 @@ class LeaderboardViewModel @Inject constructor(
     }
 
     fun retry() {
+        retryTick.value++
+    }
+
+    /** Pull to refresh: resubscribe without blanking the board. */
+    fun refresh() {
+        _isRefreshing.value = true
         retryTick.value++
     }
 }

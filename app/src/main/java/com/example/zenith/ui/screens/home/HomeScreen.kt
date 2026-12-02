@@ -57,6 +57,19 @@ import com.example.zenith.data.local.entity.Category
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.example.zenith.ui.components.AddCategorySheet
+import com.example.zenith.ui.components.GoalSetupSheet
+import com.example.zenith.ui.components.SavedBanner
+import com.example.zenith.ui.components.bannerCountdownRuns
+import com.example.zenith.ui.components.pressScale
+import com.example.zenith.ui.util.ZenithHaptic
+import com.example.zenith.ui.util.rememberHaptics
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import com.example.zenith.domain.goals.GoalCrossing
 import com.example.zenith.ui.components.NoteSheet
 import com.example.zenith.ui.components.TimerAura
 import com.example.zenith.ui.components.TimerDisplay
@@ -76,13 +89,16 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     onEnterFocusMode: (seconds: Int, state: TimerState) -> Unit
 ) {
+    // The notification permission is asked once: on onboarding page 4, or here on the first Start
+    // for people who skipped onboarding. An answer either way is never re-asked.
+    val notificationAsked by viewModel.notificationAsked.collectAsStateWithLifecycle()
     val notificationPermissionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission()
-        ) { /* Optional: handle granted/denied */ }
+        ) { viewModel.markNotificationAsked() }
 
     val handleStart = {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && !notificationAsked) {
             notificationPermissionLauncher.launch(
                 android.Manifest.permission.POST_NOTIFICATIONS
             )
@@ -171,11 +187,17 @@ fun HomeScreen(
     }
     (notice as? SessionNotice.Interrupted)?.let { interrupted ->
         val minutes = interrupted.seconds / 60
+        // Same surface and colours as the app's other dialogs.
         AlertDialog(
             onDismissRequest = viewModel::dismissNotice,
-            title = { Text(context.getString(R.string.notice_interrupted_title)) },
+            containerColor = ZenithSurface,
+            titleContentColor = ZenithPlatinum,
+            textContentColor = ZenithSilver,
+            title = { Text(context.getString(R.string.notice_interrupted_title), style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
+                    style = MaterialTheme.typography.bodyMedium,
+                    text =
                     context.getString(
                         when (interrupted.reason) {
                             InterruptReason.REBOOT        -> R.string.notice_interrupted_reboot
@@ -188,28 +210,67 @@ fun HomeScreen(
             },
             confirmButton = {
                 TextButton(onClick = viewModel::dismissNotice) {
-                    Text(context.getString(R.string.notice_ok))
+                    Text(context.getString(R.string.notice_ok), color = ZenithPlatinum, fontWeight = FontWeight.Medium)
                 }
             }
         )
     }
 
-    // Optional note right after a session is saved. The session is already stored; skipping is fine.
+    // Once per account, after its first sign-in: pick a daily goal (dismissing keeps the default).
+    val showGoalSetup by viewModel.showGoalSetup.collectAsStateWithLifecycle()
+    if (showGoalSetup) {
+        GoalSetupSheet(
+            initialMinutes = com.example.zenith.domain.goals.DailyGoalLimits.DEFAULT_MINUTES,
+            onConfirm = viewModel::chooseGoal
+        )
+    }
+
+    // An achievement unlocked since this account was last here: celebrate it once. Waits while
+    // the goal sheet is up so the two never stack.
+    val unlock by viewModel.unlockToShow.collectAsStateWithLifecycle()
+    unlock?.takeIf { !showGoalSetup }?.let { achievement ->
+        com.example.zenith.ui.components.UnlockDialog(
+            achievement = achievement,
+            onDismiss = { viewModel.acknowledgeUnlock(achievement.id) }
+        )
+    }
+
+    // Right after a session is saved: a banner with "Add note" (the session is already stored).
+    // Untouched for 4 s, the banner leaves and the note is skipped. It lives on pendingNote in the
+    // ViewModel, so it survives rotation.
     val pendingNote by viewModel.pendingNote.collectAsStateWithLifecycle()
-    pendingNote?.let { pending ->
+    var noteSheetOpen by rememberSaveable { mutableStateOf(false) }
+    // The countdown pauses while the unlock dialog or goal sheet covers the banner.
+    val bannerCovered = unlock != null || showGoalSetup
+    LaunchedEffect(pendingNote?.clientSessionId, noteSheetOpen, bannerCovered) {
+        if (bannerCountdownRuns(pendingNote != null, noteSheetOpen, bannerCovered)) {
+            kotlinx.coroutines.delay(4000)
+            viewModel.skipNote()
+        }
+    }
+    LaunchedEffect(pendingNote) { if (pendingNote == null) noteSheetOpen = false }
+    pendingNote?.takeIf { noteSheetOpen }?.let { pending ->
         NoteSheet(
             title = context.getString(R.string.note_after_title, pending.seconds / 60),
             hint = context.getString(R.string.note_hint),
             confirmLabel = context.getString(R.string.note_save),
             dismissLabel = context.getString(R.string.note_skip),
-            onConfirm = viewModel::saveNote,
-            onDismiss = viewModel::skipNote
+            onConfirm = { text -> noteSheetOpen = false; viewModel.saveNote(text) },
+            onDismiss = { noteSheetOpen = false; viewModel.skipNote() }
         )
     }
 
+    // Haptics: a firm buzz to start and on save, a light tick to pause or resume.
+    val haptics = rememberHaptics()
+    val onStartWithFeedback = { haptics(ZenithHaptic.Confirm); handleStart() }
+    val onPauseWithFeedback = { haptics(ZenithHaptic.Tick); viewModel.onPause() }
+    val onResumeWithFeedback = { haptics(ZenithHaptic.Tick); viewModel.onResume() }
+    val onStopWithFeedback = { haptics(ZenithHaptic.Confirm); viewModel.onStop() }
+
+    Box(modifier = modifier.fillMaxSize()) {
     if (isExpandedWidth()) {
         TabletHome(
-            modifier         = modifier,
+            modifier         = Modifier,
             timerState       = timerState,
             totalSeconds     = totalSeconds,
             selectedCategory = selectedCategory,
@@ -218,16 +279,16 @@ fun HomeScreen(
             todaySeconds     = todaySeconds,
             weekSeconds      = weekSeconds,
             currentStreak    = currentStreak,
-            onStart          = handleStart,
-            onPause          = viewModel::onPause,
-            onResume         = viewModel::onResume,
-            onStop           = viewModel::onStop,
+            onStart          = onStartWithFeedback,
+            onPause          = onPauseWithFeedback,
+            onResume         = onResumeWithFeedback,
+            onStop           = onStopWithFeedback,
             onFocus          = { onEnterFocusMode(totalSeconds, timerState) },
             onCategorySelect = viewModel::onCategorySelect,
             onAddClick       = { showAddSheet = true },
             onDeleteRequest  = { categoryToDelete = it }
         )
-    } else BoxWithConstraints(modifier = modifier.fillMaxSize().background(ZenithBlack)) {
+    } else BoxWithConstraints(modifier = Modifier.fillMaxSize().background(ZenithBlack)) {
         val minHeight = maxHeight
         Column(
             modifier = Modifier
@@ -263,17 +324,7 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                Text(
-                    text = stringResource(
-                        when (timerState) {
-                            TimerState.IDLE    -> R.string.home_status_idle
-                            TimerState.RUNNING -> R.string.home_status_running
-                            TimerState.PAUSED  -> R.string.home_status_paused
-                        }
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = ZenithAmber
-                )
+                StatusLabel(timerState)
 
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -283,10 +334,10 @@ fun HomeScreen(
 
                 TimerControls(
                     timerState = timerState,
-                    onStart    = handleStart,
-                    onPause    = viewModel::onPause,
-                    onResume   = viewModel::onResume,
-                    onStop     = viewModel::onStop,
+                    onStart    = onStartWithFeedback,
+                    onPause    = onPauseWithFeedback,
+                    onResume   = onResumeWithFeedback,
+                    onStop     = onStopWithFeedback,
                     onFocus    = { onEnterFocusMode(totalSeconds, timerState) }
                 )
             }
@@ -309,6 +360,15 @@ fun HomeScreen(
                 )
             }
         }
+    }
+
+    SavedBanner(
+        visible = pendingNote != null && !noteSheetOpen,
+        minutes = (pendingNote?.seconds ?: 0) / 60,
+        subject = selectedCategory,
+        onAddNote = { noteSheetOpen = true },
+        modifier = Modifier.align(Alignment.TopCenter)
+    )
     }
 
     // ── Add category bottom sheet ─────────────────────────────────────────────
@@ -373,7 +433,35 @@ private fun TimerSection(totalSeconds: Int, timerState: TimerState, stage: Dp = 
         modifier = Modifier.fillMaxWidth().height(stage)
     ) {
         TimerAura(modifier = Modifier.fillMaxSize(), timerState = timerState, size = stage)
-        TimerDisplay(totalSeconds = totalSeconds, fontSize = digits, color = ZenithPlatinum, fontWeight = FontWeight.ExtraLight)
+        TimerDisplay(
+            totalSeconds = totalSeconds, fontSize = digits, color = ZenithPlatinum,
+            fontWeight = FontWeight.ExtraLight, paused = timerState == TimerState.PAUSED
+        )
+    }
+}
+
+// READY / ACTIVE / PAUSED, cross-fading as the timer changes state.
+@Composable
+private fun StatusLabel(timerState: TimerState) {
+    AnimatedContent(
+        targetState = timerState,
+        transitionSpec = {
+            fadeIn(tween(ZenithMotion.QUICK)) + slideInVertically(tween(ZenithMotion.QUICK)) { -it / 3 } togetherWith
+                fadeOut(tween(ZenithMotion.QUICK))
+        },
+        label = "statusLabel"
+    ) { state ->
+        Text(
+            text = stringResource(
+                when (state) {
+                    TimerState.IDLE    -> R.string.home_status_idle
+                    TimerState.RUNNING -> R.string.home_status_running
+                    TimerState.PAUSED  -> R.string.home_status_paused
+                }
+            ),
+            style = MaterialTheme.typography.labelMedium,
+            color = ZenithAmber
+        )
     }
 }
 
@@ -389,32 +477,41 @@ private fun TimerControls(
 ) {
     val small = if (large) 52.dp else 48.dp
     val big = if (large) 76.dp else 72.dp
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(if (large) 22.dp else 20.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        when (timerState) {
-            TimerState.IDLE -> RoundControl(
-                icon = Icons.Rounded.PlayArrow, label = stringResource(R.string.home_start),
-                size = big, style = RoundControlStyle.Primary, onClick = onStart
-            )
-            else -> {
+    val reduced = LocalMotionPolicy.current == MotionPolicy.Reduced
+    // Starting pops the side buttons out of the main one; stopping folds them back in.
+    AnimatedContent(
+        targetState = timerState == TimerState.IDLE,
+        transitionSpec = {
+            if (reduced) fadeIn(tween(ZenithMotion.QUICK)) togetherWith fadeOut(tween(ZenithMotion.QUICK))
+            else (fadeIn(tween(ZenithMotion.QUICK)) + scaleIn(ZenithMotion.springSoft(), initialScale = 0.6f)) togetherWith
+                fadeOut(tween(ZenithMotion.INSTANT))
+        },
+        contentAlignment = Alignment.Center,
+        label = "timerControls"
+    ) { idle ->
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (large) 22.dp else 20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (idle) {
+                RoundControl(
+                    icon = Icons.Rounded.PlayArrow, label = stringResource(R.string.home_start),
+                    size = big, style = RoundControlStyle.Primary, onClick = onStart
+                )
+            } else {
                 RoundControl(
                     icon = Icons.Rounded.FitScreen, label = stringResource(R.string.home_focus_mode),
                     size = small, style = RoundControlStyle.Secondary, onClick = onFocus,
                     enabled = timerState == TimerState.RUNNING
                 )
-                if (timerState == TimerState.RUNNING) {
-                    RoundControl(
-                        icon = Icons.Rounded.Pause, label = stringResource(R.string.home_pause),
-                        size = big, style = RoundControlStyle.Primary, onClick = onPause
-                    )
-                } else {
-                    RoundControl(
-                        icon = Icons.Rounded.PlayArrow, label = stringResource(R.string.home_resume),
-                        size = big, style = RoundControlStyle.Primary, onClick = onResume
-                    )
-                }
+                // Pause and play swap with a quick cross-fade inside the same button.
+                val running = timerState == TimerState.RUNNING
+                RoundControl(
+                    icon = if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    label = stringResource(if (running) R.string.home_pause else R.string.home_resume),
+                    size = big, style = RoundControlStyle.Primary,
+                    onClick = if (running) onPause else onResume
+                )
                 RoundControl(
                     icon = Icons.Rounded.Stop, label = stringResource(R.string.home_stop),
                     size = small, style = RoundControlStyle.Destructive, onClick = onStop
@@ -440,9 +537,11 @@ private fun RoundControl(
         RoundControlStyle.Secondary -> ZenithSilver
         RoundControlStyle.Destructive -> ZenithRose
     }
+    val source = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
+            .pressScale(source)
             .size(size)
             .alpha(if (enabled) 1f else 0.38f)
             .clip(CircleShape)
@@ -453,10 +552,12 @@ private fun RoundControl(
                     RoundControlStyle.Destructive -> Modifier.border(1.dp, ZenithRose.copy(alpha = 0.55f), CircleShape)
                 }
             )
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (size > 60.dp) 30.dp else 22.dp))
+        Crossfade(targetState = icon, animationSpec = tween(ZenithMotion.QUICK), label = "controlIcon") { shown ->
+            Icon(shown, contentDescription = null, tint = tint, modifier = Modifier.size(if (size > 60.dp) 30.dp else 22.dp))
+        }
     }
 }
 
@@ -493,15 +594,31 @@ private fun CategoryChip(
     onClick: () -> Unit,
     onLongPress: () -> Unit
 ) {
+    val haptics = rememberHaptics()
+    val fill by androidx.compose.animation.animateColorAsState(
+        if (isSelected) ZenithPlatinum else Color.Transparent, tween(ZenithMotion.QUICK), label = "chipFill"
+    )
+    val textColor by androidx.compose.animation.animateColorAsState(
+        if (isSelected) ZenithBlack else ZenithSilver, tween(ZenithMotion.QUICK), label = "chipText"
+    )
+    val dim by animateFloatAsState(if (locked) 0.45f else 1f, tween(ZenithMotion.STANDARD), label = "chipDim")
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .alpha(if (locked) 0.45f else 1f)
+            .alpha(dim)
             .minimumInteractiveComponentSize()
             .combinedClickable(
                 role = Role.Tab,
-                onClick = { if (!locked) onClick() },
-                onLongClick = onLongPress
+                onClick = {
+                    if (!locked) {
+                        if (!isSelected) haptics(ZenithHaptic.Tick)
+                        onClick()
+                    }
+                },
+                onLongClick = {
+                    haptics(ZenithHaptic.LongPress)
+                    onLongPress()
+                }
             )
             .semantics { selected = isSelected }
     ) {
@@ -510,14 +627,14 @@ private fun CategoryChip(
             modifier = Modifier
                 .height(36.dp)
                 .clip(ShapePill)
-                .background(if (isSelected) ZenithPlatinum else Color.Transparent, ShapePill)
+                .background(fill, ShapePill)
                 .then(if (isSelected) Modifier else Modifier.border(1.dp, ZenithBorderMid, ShapePill))
                 .padding(horizontal = ZenithSpacing.lg)
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (isSelected) ZenithBlack else ZenithSilver,
+                color = textColor,
                 maxLines = 1
             )
         }
@@ -589,10 +706,12 @@ private fun GoalStrip(progress: com.example.zenith.domain.goals.GoalProgress) {
     val description = stringResource(
         if (progress.isMet) R.string.goal_strip_a11y_met else R.string.goal_strip_a11y, studiedMin, goalMin
     )
-    val ringColor = if (progress.isMet) ZenithEmerald else ZenithAmber
+    val ring = animatedGoalRing(progress)
+    val ringColor = ring.color
 
     Row(
         modifier = Modifier
+            .graphicsLayer { scaleX = ring.pulse; scaleY = ring.pulse }
             .fillMaxWidth()
             .clip(ShapeMedium)
             .background(ZenithSurfaceVar)
@@ -607,7 +726,7 @@ private fun GoalStrip(progress: com.example.zenith.domain.goals.GoalProgress) {
             val arcSize = Size(size.width - 2 * inset, size.height - 2 * inset)
             val topLeft = Offset(inset, inset)
             drawArc(ZenithBorderMid, 0f, 360f, false, topLeft, arcSize, style = stroke)
-            drawArc(ringColor, -90f, 360f * progress.fraction, false, topLeft, arcSize, style = stroke)
+            drawArc(ringColor, -90f, 360f * ring.fraction, false, topLeft, arcSize, style = stroke)
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
@@ -630,13 +749,50 @@ private fun GoalStrip(progress: com.example.zenith.domain.goals.GoalProgress) {
     }
 }
 
+// The goal ring's animated state: the arc fills (900 ms), turns emerald when met, and gives one
+// soft pulse plus a double tick at the moment studying carries today across the goal.
+private class GoalRingState(val fraction: Float, val color: Color, val pulse: Float)
+
+@Composable
+private fun animatedGoalRing(progress: com.example.zenith.domain.goals.GoalProgress): GoalRingState {
+    val reduced = LocalMotionPolicy.current == MotionPolicy.Reduced
+    val haptics = rememberHaptics()
+    val fraction by animateFloatAsState(
+        progress.fraction, if (reduced) tween(0) else tween(900, easing = ZenithMotion.Emphasized), label = "goalFraction"
+    )
+    val color by androidx.compose.animation.animateColorAsState(
+        if (progress.isMet) ZenithEmerald else ZenithAmber, tween(400), label = "goalColor"
+    )
+    val pulse = remember { Animatable(1f) }
+    var previous by remember { mutableStateOf<com.example.zenith.domain.goals.GoalProgress?>(null) }
+    LaunchedEffect(progress) {
+        if (GoalCrossing.justMet(previous, progress)) {
+            haptics(ZenithHaptic.Tick)
+            if (!reduced) {
+                pulse.animateTo(1.04f, tween(160))
+                haptics(ZenithHaptic.Tick)
+                pulse.animateTo(1f, ZenithMotion.springSoft())
+            } else {
+                haptics(ZenithHaptic.Tick)
+            }
+        }
+        previous = progress
+    }
+    return GoalRingState(fraction, color, pulse.value)
+}
+
 @Composable
 private fun QuickStats(todaySeconds: Int, weekSeconds: Int, currentStreak: Int) {
+    // Today counts up when a session is saved.
+    val reduced = LocalMotionPolicy.current == MotionPolicy.Reduced
+    val shownToday by animateIntAsState(
+        todaySeconds, if (reduced) tween(0) else tween(ZenithMotion.DATA, easing = ZenithMotion.Emphasized), label = "todayCount"
+    )
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        StatCard(stringResource(R.string.home_stat_today), formatSeconds(todaySeconds), Modifier.weight(1f))
+        StatCard(stringResource(R.string.home_stat_today), formatSeconds(shownToday), Modifier.weight(1f))
         StatCard(stringResource(R.string.home_stat_week), formatSeconds(weekSeconds), Modifier.weight(1f))
         StatCard(
             label = stringResource(R.string.home_stat_streak),
@@ -772,12 +928,14 @@ private fun GoalCard(progress: com.example.zenith.domain.goals.GoalProgress) {
     val description = stringResource(
         if (progress.isMet) R.string.goal_strip_a11y_met else R.string.goal_strip_a11y, studiedMin, goalMin
     )
-    val ringColor = if (progress.isMet) ZenithEmerald else ZenithAmber
+    val ring = animatedGoalRing(progress)
+    val ringColor = ring.color
     val shape = RoundedCornerShape(22.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(18.dp),
         modifier = Modifier
+            .graphicsLayer { scaleX = ring.pulse; scaleY = ring.pulse }
             .fillMaxWidth()
             .clip(shape)
             .background(ZenithSurfaceVar)
@@ -791,7 +949,7 @@ private fun GoalCard(progress: com.example.zenith.domain.goals.GoalProgress) {
             val arcSize = Size(size.width - 2 * inset, size.height - 2 * inset)
             val topLeft = Offset(inset, inset)
             drawArc(ZenithBorderMid, 0f, 360f, false, topLeft, arcSize, style = stroke)
-            drawArc(ringColor, -90f, 360f * progress.fraction, false, topLeft, arcSize, style = stroke)
+            drawArc(ringColor, -90f, 360f * ring.fraction, false, topLeft, arcSize, style = stroke)
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
