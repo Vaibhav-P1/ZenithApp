@@ -152,6 +152,19 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
     }
 }
 
+// Migration from version 6 to 7 — cloud backup bookkeeping. Purely additive. Every existing session
+// gets updatedAt = now with syncedAt = 0, so the first backup uploads all of them; sync_state gains
+// the "backup restored" flag and the settings hash.
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE study_sessions ADD COLUMN updatedAt INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE study_sessions ADD COLUMN syncedAt INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("UPDATE study_sessions SET updatedAt = (strftime('%s', 'now') * 1000)")
+        database.execSQL("ALTER TABLE sync_state ADD COLUMN backupRestored INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE sync_state ADD COLUMN settingsHash TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 // Default categories seeded on first launch
 val DEFAULT_CATEGORIES = listOf(
     "DSA",
@@ -177,7 +190,7 @@ object DatabaseModule {
             AppDatabase::class.java,
             "zenith_database"
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)   // ← handles existing installs
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)   // ← handles existing installs
             .build()
     }
 

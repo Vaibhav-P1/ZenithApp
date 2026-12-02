@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.zenith.data.local.database.AppDatabase
 import com.example.zenith.data.local.entity.StudySession
 import com.example.zenith.data.local.entity.SyncState
+import com.example.zenith.data.remote.backup.BackupGate
 import com.example.zenith.data.repository.StudyRepository
 import com.example.zenith.domain.model.LeaderboardPeriod
 import com.example.zenith.domain.sync.SyncResult
@@ -53,6 +54,7 @@ class LeaderboardSyncerTest {
     private lateinit var owner: FakeOwner
     private lateinit var gateway: FakeGateway
     private lateinit var syncer: LeaderboardSyncer
+    private lateinit var backupGate: BackupGate
 
     private val today = LocalDate.of(2026, 10, 9)          // a Friday in ISO week 41
 
@@ -63,7 +65,8 @@ class LeaderboardSyncerTest {
         owner = FakeOwner("alice", displayName = "Alice")
         val date = FakeCurrentDate(today)
         gateway = FakeGateway()
-        syncer = LeaderboardSyncer(db, owner, StudyRepository(db, owner, date), date, gateway, timeoutMs = 300, nowMs = { 1_000L })
+        backupGate = BackupGate()
+        syncer = LeaderboardSyncer(db, owner, StudyRepository(db, owner, date), date, gateway, timeoutMs = 300, nowMs = { 1_000L }, backupGate = backupGate)
     }
 
     @After
@@ -73,8 +76,9 @@ class LeaderboardSyncerTest {
         StudySession(category = "DSA", durationSeconds = seconds, startTime = 1, endTime = 2, date = date, ownerUid = uid)
     )
 
-    private suspend fun dirty(uid: String = "alice") {
-        db.syncStateDao.insertIfAbsent(SyncState(uid, dirty = false, lastSyncedAt = 0, lastError = null))
+    // By default the account's cloud backup counts as already merged into this install.
+    private suspend fun dirty(uid: String = "alice", restored: Boolean = true) {
+        db.syncStateDao.insertIfAbsent(SyncState(uid, dirty = false, lastSyncedAt = 0, lastError = null, backupRestored = restored))
         db.syncStateDao.markDirty(uid)
     }
 
@@ -109,6 +113,28 @@ class LeaderboardSyncerTest {
         assertTrue(result is SyncResult.Deferred)
         assertTrue(gateway.writes.isEmpty())
         assertTrue(db.syncStateDao.get("alice")!!.dirty)
+    }
+
+    // ── Cloud backup interplay (Part 6) ─────────────────────────────────────
+
+    @Test
+    fun theLeaderboardWaitsUntilTheBackupIsMergedSoTheBaselineSeesRestoredSessions() = runBlocking {
+        typicalHistory(); dirty(restored = false)
+
+        val result = syncer.syncIfDirty()
+
+        assertEquals(SyncResult.Deferred("RESTORE_PENDING"), result)
+        assertTrue(gateway.reads.isEmpty() && gateway.writes.isEmpty())
+        assertTrue(db.syncStateDao.get("alice")!!.dirty)
+    }
+
+    @Test
+    fun anUnavailableBackupDoesNotStopTheLeaderboard() = runBlocking {
+        typicalHistory(); dirty(restored = false)
+        backupGate.block("alice")   // the backup's restore was refused (for example, rules not deployed yet)
+
+        assertEquals(SyncResult.Synced, syncer.syncIfDirty())
+        assertEquals(1500L, gateway.writes.single().first { it.period == LeaderboardPeriod.ALL_TIME }.totalSeconds)
     }
 
     @Test

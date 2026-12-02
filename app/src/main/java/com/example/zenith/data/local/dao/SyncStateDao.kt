@@ -36,4 +36,20 @@ interface SyncStateDao {
     // Called by edit / delete / recalculate: the next push may lower cloud values once.
     @Query("UPDATE sync_state SET allowDecrease = 1, dirty = 1 WHERE ownerUid = :ownerUid")
     suspend fun requestDecrease(ownerUid: String)
+
+    // ── Cloud backup (Part 6) ─────────────────────────────────────────────
+
+    // null while the account has no sync_state row yet.
+    @Query("SELECT backupRestored FROM sync_state WHERE ownerUid = :ownerUid")
+    fun observeBackupRestored(ownerUid: String): kotlinx.coroutines.flow.Flow<Boolean?>
+
+    @Query("UPDATE sync_state SET backupRestored = 1 WHERE ownerUid = :ownerUid")
+    suspend fun setBackupRestored(ownerUid: String)
+
+    @Query("UPDATE sync_state SET settingsHash = :hash WHERE ownerUid = :ownerUid")
+    suspend fun setSettingsHash(ownerUid: String, hash: String)
+
+    // Seconds that were counted in the cloud offset but are now restored locally.
+    @Query("UPDATE sync_state SET cloudOffsetSeconds = MAX(0, cloudOffsetSeconds - :seconds) WHERE ownerUid = :ownerUid")
+    suspend fun reduceOffset(ownerUid: String, seconds: Long)
 }

@@ -1,6 +1,7 @@
 package com.example.zenith.data.remote
 
 import com.example.zenith.data.local.database.AppDatabase
+import com.example.zenith.data.remote.backup.BackupGate
 import com.example.zenith.data.repository.CurrentOwner
 import com.example.zenith.data.repository.StudyRepository
 import com.example.zenith.domain.model.LeaderboardPeriod
@@ -28,7 +29,8 @@ class LeaderboardSyncer(
     private val currentDate: CurrentDate,
     private val gateway: LeaderboardGateway,
     private val timeoutMs: Long,
-    private val nowMs: () -> Long
+    private val nowMs: () -> Long,
+    private val backupGate: BackupGate = BackupGate()
 ) : SyncRunner {
 
     @Inject
@@ -37,14 +39,20 @@ class LeaderboardSyncer(
         owner: CurrentOwner,
         repository: StudyRepository,
         currentDate: CurrentDate,
-        gateway: LeaderboardGateway
-    ) : this(db, owner, repository, currentDate, gateway, DEFAULT_TIMEOUT_MS, { System.currentTimeMillis() })
+        gateway: LeaderboardGateway,
+        backupGate: BackupGate
+    ) : this(db, owner, repository, currentDate, gateway, DEFAULT_TIMEOUT_MS, { System.currentTimeMillis() }, backupGate)
 
     private val syncState get() = db.syncStateDao
 
     override suspend fun syncIfDirty(): SyncResult {
         val uid = owner.currentUid() ?: return SyncResult.NotSignedIn
         val state = syncState.get(uid)?.takeIf { it.dirty } ?: return SyncResult.NothingToSync
+
+        // The account's cloud backup must be merged first: the all-time baseline below is measured
+        // against the local history, which a restore can still enlarge. A REFUSED restore (for example
+        // rules not deployed yet) does not hold the leaderboard back; the restore later corrects the offset.
+        if (!state.backupRestored && !backupGate.isBlocked(uid)) return SyncResult.Deferred("RESTORE_PENDING")
 
         // Legacy sessions are still unassigned: a later claim would add them to the totals again.
         if (!repository.legacyData().first().isEmpty) return SyncResult.Deferred("LEGACY_PENDING")

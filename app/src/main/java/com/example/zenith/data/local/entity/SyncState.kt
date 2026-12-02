@@ -26,5 +26,14 @@ data class SyncState(
     // One-shot permission to LOWER cloud values at the next push (edits, deletes, recalculate).
     // Cleared after a successful push. An accident guard, not security.
     @ColumnInfo(defaultValue = "0")
-    val allowDecrease: Boolean = false
+    val allowDecrease: Boolean = false,
+
+    // True once this account's cloud backup has been merged into this install (first sign-in on a
+    // new or wiped phone). The leaderboard baseline and the achievement celebrations wait for it.
+    @ColumnInfo(defaultValue = "0")
+    val backupRestored: Boolean = false,
+
+    // Hash of the last custom-subjects + goal snapshot written to the backup; a change re-uploads it.
+    @ColumnInfo(defaultValue = "''")
+    val settingsHash: String = ""
 )

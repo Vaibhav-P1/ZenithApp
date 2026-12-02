@@ -9,6 +9,9 @@ rules_version = '2';
 // shape (so no e-mail or other personal data can be stored), per-period ceilings, growth limited
 // by elapsed server time, and protection against accidental decreases.
 //
+// The private cloud copy of study sessions (users/{uid}/sessions and users/{uid}/settings) is
+// owner-only and shape-checked; see the match blocks below.
+//
 // NOT DEPLOYED. Deploying these to production needs separate, explicit approval.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -41,9 +44,70 @@ service cloud.firestore {
       allow create, update: if false;
     }
 
+    // ── users/{uid}/sessions and users/{uid}/settings: the private cloud copy ─────────────
+    // Study sessions (with their notes) and the account's subjects and goal, so progress survives
+    // "Clear data" and a new phone. Owner only: nobody else can read, write or delete them.
+    // The shape and sizes are fixed so the collection cannot hold arbitrary data. Account deletion
+    // is one delete of everything under users/{uid}.
+    match /users/{uid}/sessions/{key} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+                            && validSession(key, request.resource.data);
+    }
+
+    match /users/{uid}/settings/{id} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+                            && id == 'main'
+                            && validSettings(request.resource.data);
+    }
+
     // Everything else is closed.
 
     // ── helpers ────────────────────────────────────────────────────────
+
+    // One document per Room row (a day-segment of a session). deletedAt marks a soft delete.
+    function validSession(key, d) {
+      return d.keys().hasAll(['category', 'durationSeconds', 'startTime', 'endTime', 'note', 'date',
+                              'zoneId', 'interrupted', 'segmentIndex', 'updatedAt', 'schemaVersion'])
+        && d.keys().hasOnly(['category', 'durationSeconds', 'startTime', 'endTime', 'note', 'date',
+                             'zoneId', 'interrupted', 'segmentIndex', 'updatedAt', 'schemaVersion',
+                             'clientSessionId', 'deletedAt'])
+        && d.category is string && d.category.size() >= 1 && d.category.size() <= 20
+        && d.note is string && d.note.size() <= 500
+        && d.durationSeconds is int && d.durationSeconds >= 0 && d.durationSeconds <= 43200
+        && d.startTime is int && d.startTime > 0
+        && d.endTime is int && d.endTime >= d.startTime
+        && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && d.zoneId is string && d.zoneId.size() <= 64
+        && d.interrupted is bool
+        && d.segmentIndex is int && d.segmentIndex >= 0 && d.segmentIndex <= 400
+        && d.updatedAt is int && d.updatedAt > 0
+        && d.schemaVersion == 1
+        && (!('deletedAt' in d.keys()) || d.deletedAt is int)
+        && validSessionKey(key, d);
+    }
+
+    // The key is clientSessionId_segmentIndex, or L{startTime} for rows recorded before schema v4.
+    function validSessionKey(key, d) {
+      return key.matches('^[A-Za-z0-9_-]{1,100}$')
+        && (('clientSessionId' in d.keys())
+              ? (d.clientSessionId is string
+                 && d.clientSessionId.size() >= 1 && d.clientSessionId.size() <= 64
+                 && key == d.clientSessionId + '_' + string(d.segmentIndex))
+              : key.matches('^L[0-9]{1,16}$'));
+    }
+
+    // Custom subject names joined with line breaks (rules cannot loop over a list), at most
+    // 50 names of 20 characters plus separators, and the optional daily goal in minutes.
+    function validSettings(d) {
+      return d.keys().hasAll(['categories', 'updatedAt', 'schemaVersion'])
+        && d.keys().hasOnly(['categories', 'goalMinutes', 'updatedAt', 'schemaVersion'])
+        && d.categories is string && d.categories.size() <= 1050
+        && d.updatedAt is int && d.updatedAt > 0
+        && d.schemaVersion == 1
+        && (!('goalMinutes' in d.keys()) || (d.goalMinutes is int && d.goalMinutes >= 5 && d.goalMinutes <= 720));
+    }
 
     function validEntry(uid, periodKey) {
       let d = request.resource.data;

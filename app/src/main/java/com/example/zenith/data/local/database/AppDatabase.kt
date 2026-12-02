@@ -41,7 +41,7 @@ import com.example.zenith.data.local.entity.StudySession
         SyncState::class,
         DailyGoal::class
     ],
-    version   = 6,
+    version   = 7,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {

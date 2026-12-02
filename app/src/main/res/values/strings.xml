@@ -57,7 +57,7 @@
     <string name="action_retry">Retry</string>
 
     <string name="note_after_title">Session saved (%1$d min). Add a note?</string>
-    <string name="note_hint">What did you work on? (optional, stays on this device)</string>
+    <string name="note_hint">What did you work on? (optional, private to your account)</string>
     <string name="note_save">Save note</string>
     <string name="note_skip">Skip</string>
 
@@ -102,7 +102,7 @@
 
     <string name="login_tagline">Study with intention.</string>
     <string name="login_continue_google">Continue with Google</string>
-    <string name="login_privacy_note">Your sessions stay on this device. Only your daily totals go to the leaderboard.</string>
+    <string name="login_privacy_note">Your sessions are saved privately to your account, so progress follows you. Only your totals appear on the leaderboard.</string>
     <plurals name="timer_hours">
         <item quantity="one">%d hour</item>
         <item quantity="other">%d hours</item>
@@ -366,7 +366,7 @@
     <string name="onboarding_p3_b2">Study every day to keep your flame alive.</string>
     <string name="onboarding_p3_b3_lead">Leaderboard.</string>
     <string name="onboarding_p3_b3">Compare today, this week, month or all time, and share your progress card.</string>
-    <string name="onboarding_p3_privacy">Only your daily totals go to the leaderboard. Sessions, notes and goals stay on this phone.</string>
+    <string name="onboarding_p3_privacy">Only your totals appear on the leaderboard. Your sessions and notes are saved privately to your account.</string>
     <string name="onboarding_p3_you">You</string>
     <string name="onboarding_p3_streak">6 days</string>
     <string name="onboarding_p4_label">ONE LAST THING</string>
