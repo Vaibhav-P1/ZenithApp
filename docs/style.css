@@ -1,0 +1,48 @@
+:root {
+  --bg: #0a0a0b;
+  --surface: #111113;
+  --text: #e8e8f0;
+  --muted: #a8a8b8;
+  --border: rgba(255, 255, 255, 0.12);
+  --accent: #f5a623;
+  --danger: #e05c6a;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #ffffff;
+    --surface: #f4f4f7;
+    --text: #15151a;
+    --muted: #55555f;
+    --border: rgba(0, 0, 0, 0.14);
+    --accent: #9a5b00;
+    --danger: #b3261e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.65;
+}
+main { max-width: 720px; margin: 0 auto; padding: 48px 20px 80px; }
+header.site { border-bottom: 1px solid var(--border); }
+header.site div { max-width: 720px; margin: 0 auto; padding: 18px 20px; display: flex; gap: 20px; align-items: baseline; flex-wrap: wrap; }
+header.site a { color: var(--text); text-decoration: none; font-weight: 600; letter-spacing: 0.04em; }
+header.site a.link { color: var(--muted); font-weight: 400; letter-spacing: 0; }
+header.site a:hover { text-decoration: underline; }
+h1 { font-size: 2rem; line-height: 1.25; margin: 0 0 6px; font-weight: 600; }
+h2 { font-size: 1.2rem; margin: 40px 0 8px; font-weight: 600; }
+p, li { color: var(--text); }
+.muted { color: var(--muted); }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 6px 0; }
+table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 0.95rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px 20px; margin: 18px 0; }
+.danger { color: var(--danger); }
+code { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; font-size: 0.92em; }
+footer { color: var(--muted); font-size: 0.9rem; margin-top: 56px; border-top: 1px solid var(--border); padding-top: 20px; }

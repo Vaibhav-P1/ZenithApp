@@ -16,4 +16,7 @@ interface DailyGoalDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(goal: DailyGoal)
+
+    @Query("DELETE FROM daily_goals WHERE ownerUid = :ownerUid")
+    suspend fun deleteForOwner(ownerUid: String)
 }

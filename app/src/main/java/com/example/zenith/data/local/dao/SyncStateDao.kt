@@ -52,4 +52,7 @@ interface SyncStateDao {
     // Seconds that were counted in the cloud offset but are now restored locally.
     @Query("UPDATE sync_state SET cloudOffsetSeconds = MAX(0, cloudOffsetSeconds - :seconds) WHERE ownerUid = :ownerUid")
     suspend fun reduceOffset(ownerUid: String, seconds: Long)
+
+    @Query("DELETE FROM sync_state WHERE ownerUid = :ownerUid")
+    suspend fun deleteForOwner(ownerUid: String)
 }

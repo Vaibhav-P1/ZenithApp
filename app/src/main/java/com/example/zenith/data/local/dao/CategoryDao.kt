@@ -41,6 +41,9 @@ interface CategoryDao {
     """)
     suspend fun deleteDuplicates(ownerUid: String)
 
+    @Query("DELETE FROM categories WHERE ownerUid = :ownerUid")
+    suspend fun deleteAllForOwner(ownerUid: String)
+
     // ── Legacy rows (ownerUid = '') ─────────────────────────────────────
 
     @Query("SELECT COUNT(*) FROM categories WHERE ownerUid = '' AND isDefault = 0")
