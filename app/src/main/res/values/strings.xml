@@ -394,4 +394,22 @@
     <string name="unlock_label">ACHIEVEMENT UNLOCKED</string>
     <string name="unlock_ok">Nice</string>
     <string name="category_delete_hint">Long-press a subject on Home to delete it.</string>
+
+    <!-- Privacy and account deletion (Part 1) -->
+    <string name="profile_group_privacy">PRIVACY AND DATA</string>
+    <string name="profile_privacy_policy">Privacy policy</string>
+    <string name="profile_delete_account">Delete account and data</string>
+    <string name="delete_account_title">Delete your account?</string>
+    <string name="delete_account_message">This permanently deletes your Zenith account and everything saved with it: your sessions, notes, subjects, daily goal and leaderboard entries, from our servers and from this phone. It cannot be undone.
+
+You will be asked to sign in with Google once more to confirm it is you.</string>
+    <string name="delete_account_confirm">Delete everything</string>
+    <string name="delete_account_working">Deleting your account…</string>
+    <string name="delete_account_failed_title">Account not deleted</string>
+    <string name="delete_account_offline">There is no connection. Nothing was deleted. Try again when you are online.</string>
+    <string name="delete_account_wrong_account">That was a different Google account. Nothing was deleted. Choose the account you are signed in with.</string>
+    <string name="delete_account_partial">Your saved data was removed, but the account itself could not be deleted yet. Try again to finish.</string>
+    <string name="delete_account_other">Something went wrong and the account was not deleted. Try again in a moment.</string>
+    <string name="privacy_policy_url" translatable="false">https://vaibhav-p1.github.io/ZenithApp/privacy.html</string>
+    <string name="delete_account_url" translatable="false">https://vaibhav-p1.github.io/ZenithApp/delete-account.html</string>
 </resources>

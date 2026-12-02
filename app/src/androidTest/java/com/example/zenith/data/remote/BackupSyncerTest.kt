@@ -74,6 +74,7 @@ internal class FakeRestoreMarker : RestoreMarker {
     private val set = mutableSetOf<String>()
     override fun isSet(uid: String) = uid in set
     override fun set(uid: String) { set += uid }
+    override fun clear(uid: String) { set -= uid }
     fun clear() = set.clear()
 }
 

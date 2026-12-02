@@ -7,7 +7,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.material3.CircularProgressIndicator
+import com.example.zenith.viewmodel.AccountDeletionViewModel
+import com.example.zenith.viewmodel.DeletionOutcome
+import com.example.zenith.viewmodel.DeletionUi
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
@@ -68,6 +76,9 @@ fun ProfileScreen(
 ) {
     val authState by authViewModel.authState.collectAsStateWithLifecycle()
     val user = (authState as? AuthState.LoggedIn)?.user
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val deletion: AccountDeletionViewModel = hiltViewModel()
+    val deletionState by deletion.state.collectAsStateWithLifecycle()
 
     // Signing out while a session is running: stop and save it first, never carry it over.
     val signOutPrompt by authViewModel.signOutPrompt.collectAsStateWithLifecycle()
@@ -238,8 +249,73 @@ fun ProfileScreen(
                 )
             }
 
+            GroupLabel(stringResource(R.string.profile_group_privacy))
+            ListCard {
+                NavRow(
+                    icon = Icons.Rounded.PrivacyTip,
+                    label = stringResource(R.string.profile_privacy_policy),
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(context.getString(R.string.privacy_policy_url)))
+                            )
+                        }
+                    }
+                )
+                ListDivider()
+                NavRow(
+                    icon = Icons.Rounded.DeleteForever,
+                    label = stringResource(R.string.profile_delete_account),
+                    onClick = deletion::ask
+                )
+            }
+
             SignOutCard(onClick = authViewModel::onSignOutClicked)
         }
+    }
+
+    // Delete account and data: confirm, work, or explain why nothing (or only part) was deleted.
+    when (val ui = deletionState) {
+        DeletionUi.Idle -> Unit
+        DeletionUi.Confirming -> AlertDialog(
+            onDismissRequest = deletion::dismiss,
+            containerColor = ZenithSurface,
+            title = { Text(stringResource(R.string.delete_account_title)) },
+            text = { Text(stringResource(R.string.delete_account_message)) },
+            confirmButton = {
+                TextButton(onClick = { deletion.confirm(context) }) {
+                    Text(stringResource(R.string.delete_account_confirm), color = ZenithRose)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = deletion::dismiss) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+        DeletionUi.Working -> AlertDialog(
+            onDismissRequest = {},
+            containerColor = ZenithSurface,
+            title = { Text(stringResource(R.string.delete_account_working)) },
+            text = { CircularProgressIndicator(color = ZenithPlatinum, strokeWidth = 1.5.dp, modifier = Modifier.size(32.dp)) },
+            confirmButton = {}
+        )
+        is DeletionUi.Failed -> AlertDialog(
+            onDismissRequest = deletion::dismiss,
+            containerColor = ZenithSurface,
+            title = { Text(stringResource(R.string.delete_account_failed_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        when (ui.outcome) {
+                            DeletionOutcome.Offline -> R.string.delete_account_offline
+                            DeletionOutcome.WrongAccount -> R.string.delete_account_wrong_account
+                            DeletionOutcome.DataRemovedAccountRemains -> R.string.delete_account_partial
+                            else -> R.string.delete_account_other
+                        }
+                    )
+                )
+            },
+            confirmButton = { TextButton(onClick = deletion::dismiss) { Text(stringResource(R.string.notice_ok)) } }
+        )
     }
 
     if (showShareCard) {

@@ -140,6 +140,10 @@ interface StudySessionDao {
     @Query("UPDATE study_sessions SET category = :category, note = :note, deletedAt = :deletedAt, updatedAt = :updatedAt, syncedAt = :updatedAt WHERE id = :id")
     suspend fun applyRemote(id: Int, category: String, note: String, deletedAt: Long?, updatedAt: Long)
 
+    // Account deletion: every session of this account (legacy rows with ownerUid = '' are never touched).
+    @Query("DELETE FROM study_sessions WHERE ownerUid = :ownerUid")
+    suspend fun deleteAllForOwner(ownerUid: String): Int
+
     // ── Legacy (unassigned) sessions ─────────────────────────────────────
 
     @Query("""

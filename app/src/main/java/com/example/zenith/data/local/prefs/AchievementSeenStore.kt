@@ -20,6 +20,9 @@ interface AchievementSeenStore {
     /** null when nothing has been stored for [uid] yet. */
     fun seen(uid: String): Flow<Set<String>?>
     suspend fun save(uid: String, ids: Set<String>)
+
+    /** Forgets this account's record (account deletion). */
+    suspend fun clear(uid: String)
 }
 
 class DataStoreAchievementSeenStore @Inject constructor(
@@ -33,6 +36,10 @@ class DataStoreAchievementSeenStore @Inject constructor(
 
     override suspend fun save(uid: String, ids: Set<String>) {
         prefs.edit { it[stringSetPreferencesKey(NewUnlocks.seenKey(uid))] = ids }
+    }
+
+    override suspend fun clear(uid: String) {
+        prefs.edit { it.remove(stringSetPreferencesKey(NewUnlocks.seenKey(uid))) }
     }
 }
 

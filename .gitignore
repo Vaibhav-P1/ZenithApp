@@ -24,3 +24,9 @@ documents/
 firebase/node_modules/
 firebase/*-debug.log
 firebase/.firebase/
+
+# Release signing: never commit keys or their passwords
+keystore.properties
+*.jks
+*.keystore
+!debug.keystore

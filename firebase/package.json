@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Security-rule tests for Zenith. Run only against the local Firestore emulator.",
   "scripts": {
-    "test": "firebase emulators:exec --only firestore --project zenith-rules-test \"node --test tests/leaderboard.rules.test.js tests/backup.rules.test.js\""
+    "test": "firebase emulators:exec --only firestore --project zenith-rules-test \"node --test --test-concurrency=1 tests/leaderboard.rules.test.js tests/backup.rules.test.js\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^5.0.2",

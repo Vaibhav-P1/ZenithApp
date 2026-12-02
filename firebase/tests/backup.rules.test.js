@@ -195,3 +195,29 @@ test('nothing else under users/{uid} can be written, and the user document itsel
   await assertFails(setDoc(doc(alice(), 'users', 'alice'), { email: 'a@example.com' }))
   await assertFails(setDoc(doc(alice(), 'users', 'alice', 'other', 'x'), { a: 1 }))
 })
+
+// ── Account deletion: exactly what the app removes ─────────────────────
+
+test('the owner can delete every kind of document the account deletion removes, even ones that do not exist', async () => {
+  await seed((db) => sessionRef(db, 'alice', KEY), session())
+  await seed((db) => settingsRef(db, 'alice'), settings())
+  await assertSucceeds(deleteDoc(sessionRef(alice(), 'alice', KEY)))
+  await assertSucceeds(deleteDoc(settingsRef(alice(), 'alice')))
+  await assertSucceeds(deleteDoc(doc(alice(), 'users', 'alice')))                                   // an old document, if any
+  await assertSucceeds(deleteDoc(doc(alice(), 'leaderboard', '2026-10-09', 'entries', 'alice')))     // no entry there: still fine
+  await assertSucceeds(deleteDoc(doc(alice(), 'leaderboard', 'allTime', 'entries', 'alice')))
+})
+
+test('nobody can delete another account data', async () => {
+  await seed((db) => sessionRef(db, 'alice', KEY), session())
+  await assertFails(deleteDoc(sessionRef(bob(), 'alice', KEY)))
+  await assertFails(deleteDoc(settingsRef(bob(), 'alice')))
+  await assertFails(deleteDoc(doc(bob(), 'users', 'alice')))
+  await assertFails(deleteDoc(doc(bob(), 'leaderboard', 'allTime', 'entries', 'alice')))
+  await assertFails(deleteDoc(doc(anon(), 'leaderboard', 'allTime', 'entries', 'alice')))
+})
+
+test('the owner can list their sessions page by page (the deletion reads before it deletes)', async () => {
+  await seed((db) => sessionRef(db, 'alice', KEY), session())
+  await assertSucceeds(getDocs(collection(alice(), 'users', 'alice', 'sessions')))
+})

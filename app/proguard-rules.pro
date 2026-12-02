@@ -22,3 +22,10 @@
 # Preserve Line Numbers for Play Console stack trace symbolication
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Release safety net: debug, verbose and info logs are removed from the shipped app.
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

@@ -17,12 +17,14 @@ import javax.inject.Singleton
 interface RestoreMarker {
     fun isSet(uid: String): Boolean
     fun set(uid: String)
+    fun clear(uid: String)
 }
 
 class InMemoryRestoreMarker : RestoreMarker {
     private val done = mutableSetOf<String>()
     override fun isSet(uid: String) = uid in done
     override fun set(uid: String) { done += uid }
+    override fun clear(uid: String) { done -= uid }
 }
 
 // Files in noBackupFilesDir are never included in Android's backup or device-to-device transfer.
@@ -42,6 +44,10 @@ class FileRestoreMarker @Inject constructor(
 
     override fun set(uid: String) {
         runCatching { fileFor(uid).writeText("1") }
+    }
+
+    override fun clear(uid: String) {
+        runCatching { fileFor(uid).delete() }
     }
 }
 
