@@ -1,12 +1,9 @@
 package com.example.zenith.ui.screens.home
 
 import android.app.Activity
-import android.app.NotificationManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.os.Build
-import android.util.Log
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -57,7 +54,7 @@ import kotlinx.coroutines.delay
 //   • There are no controls. A one-line hint shows for the first 3 s; after that the screen is
 //     bare. A single tap does nothing; a double tap anywhere (or Back) goes back to Home, where
 //     Pause and Stop live. The timer keeps running.
-//   • System bars hidden, screen kept awake, Do Not Disturb on if permitted.
+//   • System bars hidden, screen kept awake.
 // ─────────────────────────────────────────────────────────────────────────────
 
 private const val HINT_VISIBLE_MS = 3000L
@@ -74,7 +71,7 @@ fun FocusScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
     val goalProgress by viewModel.goalProgress.collectAsStateWithLifecycle()
 
-    // ── Landscape, immersive mode, keep-awake and Do Not Disturb ────────────
+    // ── Landscape, immersive mode and keep-awake ────────────────────────────
     DisposableEffect(Unit) {
         val activity = context.findActivity()
         val window = activity?.window
@@ -92,23 +89,6 @@ fun FocusScreen(
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        val notificationManager =
-            context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-
-        var previousDndFilter = NotificationManager.INTERRUPTION_FILTER_ALL
-        val hasDndPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            notificationManager?.isNotificationPolicyAccessGranted == true
-        } else false
-
-        if (hasDndPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && notificationManager != null) {
-            try {
-                previousDndFilter = notificationManager.currentInterruptionFilter
-                notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-            } catch (e: Exception) {
-                Log.e("FocusScreen", "Could not set DND filter: ${e.message}", e)
-            }
-        }
-
         onDispose {
             activity?.requestedOrientation = previousOrientation
             window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -116,14 +96,6 @@ fun FocusScreen(
             if (window != null) {
                 val controller = WindowInsetsControllerCompat(window, window.decorView)
                 controller.show(WindowInsetsCompat.Type.systemBars())
-            }
-
-            if (hasDndPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && notificationManager != null) {
-                try {
-                    notificationManager.setInterruptionFilter(previousDndFilter)
-                } catch (e: Exception) {
-                    Log.e("FocusScreen", "Could not restore DND filter: ${e.message}", e)
-                }
             }
         }
     }
