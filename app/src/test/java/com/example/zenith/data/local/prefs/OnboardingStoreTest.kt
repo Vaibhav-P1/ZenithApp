@@ -53,6 +53,29 @@ class OnboardingStoreTest {
         assertTrue(store.onboardingSeen.first())
     }
 
+    // The guided tour is owed only to installs that went through onboarding after this update.
+    @Test
+    fun tourIsNotPendingByDefault() = scope.runTest {
+        assertFalse(store().tourPending.first())
+    }
+
+    @Test
+    fun finishingOnboardingWithTheTourMakesItPendingUntilDone() = scope.runTest {
+        val store = store()
+        store.markTourPending()
+        assertTrue(store.tourPending.first())
+        store.markTourDone()
+        assertFalse(store.tourPending.first())
+    }
+
+    // Upgraders are marked "onboarding seen" automatically; that must not owe them the tour.
+    @Test
+    fun markingOnboardingSeenDoesNotOweTheTour() = scope.runTest {
+        val store = store()
+        store.markOnboardingSeen()
+        assertFalse(store.tourPending.first())
+    }
+
     @Test
     fun notificationAskedPersists() = scope.runTest {
         val store = store()

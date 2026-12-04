@@ -42,6 +42,13 @@ import com.example.zenith.ui.theme.ZenithTheme
 import com.example.zenith.viewmodel.AuthState
 import com.example.zenith.viewmodel.AuthViewModel
 import com.example.zenith.viewmodel.HomeViewModel
+import com.example.zenith.viewmodel.TourViewModel
+import com.example.zenith.domain.onboarding.TourFlow
+import com.example.zenith.domain.onboarding.TourScreen
+import com.example.zenith.ui.components.tour.LocalTour
+import com.example.zenith.ui.components.tour.TourController
+import com.example.zenith.ui.components.tour.TourOverlay
+import com.example.zenith.ui.navigation.Screen
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -126,19 +133,52 @@ private fun SignedInApp(navController: NavHostController) {
     val liveTotalSeconds by homeViewModel.totalSeconds.collectAsStateWithLifecycle()
     val liveTimerState by homeViewModel.timerState.collectAsStateWithLifecycle()
 
+    val onNavigate: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    // ── Guided tour: owed once to a new install, replayable from Profile ──
+    val tourViewModel: TourViewModel = hiltViewModel()
+    val tourStep by tourViewModel.step.collectAsStateWithLifecycle()
+    val readiness by tourViewModel.readiness.collectAsStateWithLifecycle()
+    val unlock by homeViewModel.unlockToShow.collectAsStateWithLifecycle()
+    val tour = remember { TourController(replay = tourViewModel::start) }
+    val mayAutoStart = TourFlow.shouldAutoStart(
+        pending = readiness.pending,
+        signedIn = readiness.signedIn,
+        goalChosen = readiness.goalChosen,
+        restoreSettled = readiness.restoreSettled,
+        unlockOpen = unlock != null,
+        focusOpen = isFocusModeActive,
+        onHome = currentRoute == Screen.Home.route
+    )
+    LaunchedEffect(mayAutoStart) { if (mayAutoStart) tourViewModel.autoStart() }
+    // Each step opens the tab its control lives on.
+    LaunchedEffect(tourStep) {
+        val step = tourStep?.let(tourViewModel::stepAt) ?: return@LaunchedEffect
+        val route = when (step.screen) {
+            TourScreen.HOME -> Screen.Home.route
+            TourScreen.PROFILE -> Screen.Profile.route
+        }
+        if (currentRoute != route) onNavigate(route)
+    }
+    val endTour = {
+        tourViewModel.finish()
+        if (currentRoute != Screen.Home.route) onNavigate(Screen.Home.route)
+    }
+    BackHandler(enabled = tourStep != null && !isFocusModeActive) { endTour() }
+
+    CompositionLocalProvider(LocalTour provides tour) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ZenithBlack)
     ) {
         if (!isFocusModeActive) {
-            val onNavigate: (String) -> Unit = { route ->
-                navController.navigate(route) {
-                    popUpTo(navController.graph.startDestinationId) { saveState = true }
-                    launchSingleTop = true
-                    restoreState = true
-                }
-            }
             val selectedRoute = navSelection(currentRoute)
             if (isExpandedWidth()) {
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -180,5 +220,12 @@ private fun SignedInApp(navController: NavHostController) {
                 onExit       = { isFocusModeActive = false }
             )
         }
+        val step = tourStep
+        if (step != null && !isFocusModeActive) {
+            TourOverlay(controller = tour, stepIndex = step, onNext = {
+                if (TourFlow.next(step) == null) endTour() else tourViewModel.next()
+            }, onSkip = endTour)
+        }
+    }
     }
 }

@@ -24,6 +24,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.zenith.ui.navigation.Screen
+import com.example.zenith.domain.onboarding.TourTarget
+import com.example.zenith.ui.components.tour.tourTarget
 import com.example.zenith.ui.navigation.bottomNavScreens
 import com.example.zenith.ui.theme.*
 import com.example.zenith.ui.util.ZenithHaptic
@@ -66,7 +68,7 @@ fun ZenithBottomNav(
                     label = stringResource(screen.labelRes),
                     isSelected = currentRoute == screen.route,
                     onNavigate = onNavigate,
-                    modifier = Modifier.weight(1f).fillMaxHeight()
+                    modifier = Modifier.weight(1f).fillMaxHeight().then(tourModifier(screen))
                 )
             }
         }
@@ -162,6 +164,7 @@ fun ZenithNavRail(
             )
             Column(
                 modifier = Modifier
+                    .then(tourModifier(screen))
                     .size(width = 72.dp, height = 64.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .background(if (selected) Color.White.copy(alpha = 0.10f) else Color.Transparent)
@@ -183,4 +186,11 @@ fun ZenithNavRail(
             }
         }
     }
+}
+
+// The tour points at the Analytics and Leaderboard tabs.
+private fun tourModifier(screen: Screen): Modifier = when (screen) {
+    Screen.Analytics -> Modifier.tourTarget(TourTarget.NAV_ANALYTICS)
+    Screen.Leaderboard -> Modifier.tourTarget(TourTarget.NAV_LEADERBOARD)
+    else -> Modifier
 }

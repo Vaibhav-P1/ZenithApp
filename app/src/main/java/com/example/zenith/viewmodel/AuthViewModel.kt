@@ -3,10 +3,10 @@ package com.example.zenith.viewmodel
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.zenith.data.remote.AuthRepository
+import com.example.zenith.data.remote.AppUser
+import com.example.zenith.data.remote.AuthGateway
 import com.example.zenith.data.repository.ActiveSessionRepository
 import com.example.zenith.service.StudyTimerService
-import com.google.firebase.auth.FirebaseUser
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.*
@@ -23,13 +23,13 @@ import javax.inject.Inject
 sealed class AuthState {
     data object Loading  : AuthState()
     data object LoggedOut : AuthState()
-    data class  LoggedIn(val user: FirebaseUser) : AuthState()
+    data class  LoggedIn(val user: AppUser) : AuthState()
     data class  Error(val message: String) : AuthState()
 }
 
 @HiltViewModel
 class AuthViewModel @Inject constructor(
-    private val authRepository: AuthRepository,
+    private val authRepository: AuthGateway,
     private val sessions: ActiveSessionRepository,
     @ApplicationContext private val context: Context
 ) : ViewModel() {

@@ -3,7 +3,7 @@ package com.example.zenith.domain.onboarding
 // What the app shows at the top level. Pure, so the routing rules are unit-tested.
 enum class Entry { Splash, Onboarding, Login, Home }
 
-// The sign-in state reduced to what routing needs (AuthState.LoggedIn wraps a FirebaseUser,
+// The sign-in state reduced to what routing needs (AuthState.LoggedIn wraps an AppUser,
 // which plain JVM tests cannot build).
 enum class AuthPhase { Loading, SignedOut, SignedIn }
 

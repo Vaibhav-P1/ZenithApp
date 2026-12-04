@@ -1,6 +1,6 @@
 package com.example.zenith.data.repository
 
-import com.example.zenith.data.remote.AuthRepository
+import com.example.zenith.data.remote.AuthGateway
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -21,18 +21,19 @@ interface CurrentOwner {
     fun currentDisplayName(): String?
 }
 
+// The signed-in account from whichever sign-in the build uses (Firebase, or the demo account).
 @Singleton
-class FirebaseCurrentOwner @Inject constructor(
-    private val auth: AuthRepository
+class AuthCurrentOwner @Inject constructor(
+    private val auth: AuthGateway
 ) : CurrentOwner {
     override val uid: Flow<String?> = auth.currentUser.map { it?.uid }
-    override fun currentUid(): String? = auth.getCurrentUser()?.uid
-    override fun currentDisplayName(): String? = auth.getCurrentUser()?.displayName
+    override fun currentUid(): String? = auth.signedInUser()?.uid
+    override fun currentDisplayName(): String? = auth.signedInUser()?.displayName
 }
 
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class CurrentOwnerModule {
     @Binds
-    abstract fun bindCurrentOwner(impl: FirebaseCurrentOwner): CurrentOwner
+    abstract fun bindCurrentOwner(impl: AuthCurrentOwner): CurrentOwner
 }

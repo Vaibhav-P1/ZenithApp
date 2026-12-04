@@ -33,6 +33,11 @@ sealed class LeaderboardResult {
     data class Error(val code: String) : LeaderboardResult()
 }
 
+/** The leaderboard screen's live board for a period (Firestore, or invented rows in the demo build). */
+interface LeaderboardReader {
+    fun observe(period: LeaderboardPeriod): Flow<LeaderboardResult>
+}
+
 // Firestore side of the leaderboard: leaderboard/{periodKey}/entries/{uid}.
 // Nothing here logs names, UIDs or e-mail addresses, and nothing writes users/{uid}.
 @Singleton
@@ -40,7 +45,7 @@ class FirestoreLeaderboardGateway @Inject constructor(
     private val firestore: FirebaseFirestore,
     private val auth: FirebaseAuth,
     private val currentDate: CurrentDate
-) : LeaderboardGateway {
+) : LeaderboardGateway, LeaderboardReader {
 
     private val leaderboard = firestore.collection("leaderboard")
 
@@ -100,7 +105,7 @@ class FirestoreLeaderboardGateway @Inject constructor(
     // Re-subscribes when the calendar day changes, so a screen left open past midnight moves to
     // the next day, week or month board.
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observe(period: LeaderboardPeriod): Flow<LeaderboardResult> =
+    override fun observe(period: LeaderboardPeriod): Flow<LeaderboardResult> =
         currentDate.today
             .map { date -> PeriodKeys.leaderboardKey(period, date) }
             .distinctUntilChanged()

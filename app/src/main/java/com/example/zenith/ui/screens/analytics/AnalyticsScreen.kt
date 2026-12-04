@@ -11,7 +11,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -22,13 +25,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.zenith.R
 import com.example.zenith.data.local.entity.StudySession
+import com.example.zenith.domain.stats.MonthWindow
 import com.example.zenith.domain.stats.PeriodTotals
 import com.example.zenith.domain.stats.SubjectTotal
 import com.example.zenith.ui.components.MonthlyHeatmap
@@ -37,7 +44,9 @@ import com.example.zenith.ui.components.animatedFill
 import com.example.zenith.ui.components.WeeklyBarChart
 import com.example.zenith.ui.components.ZenithSegmentedControl
 import com.example.zenith.ui.theme.*
+import com.example.zenith.ui.util.ZenithHaptic
 import com.example.zenith.ui.util.formatDuration
+import com.example.zenith.ui.util.rememberHaptics
 import com.example.zenith.viewmodel.AnalyticsViewModel
 import com.example.zenith.viewmodel.DayData
 import com.example.zenith.viewmodel.DayDetail
@@ -74,6 +83,7 @@ fun AnalyticsScreen(
     val weekSubjects         by viewModel.weekSubjectBreakdown.collectAsStateWithLifecycle()
     val goalSeconds          by viewModel.dailyGoalSeconds.collectAsStateWithLifecycle()
 
+    val monthWindow          by viewModel.monthWindow.collectAsStateWithLifecycle()
     val monthlyHeatmap       by viewModel.monthlyHeatmap.collectAsStateWithLifecycle()
     val monthlyActiveDays    by viewModel.monthlyActiveDaysCount.collectAsStateWithLifecycle()
     val monthlyTotalSeconds  by viewModel.monthlyTotalSeconds.collectAsStateWithLifecycle()
@@ -132,6 +142,9 @@ fun AnalyticsScreen(
                 )
                 AnalyticsTab.MONTHLY -> MonthlyTab(
                     today = today,
+                    window = monthWindow,
+                    onPrevious = viewModel::previousMonth,
+                    onNext = viewModel::nextMonth,
                     heatmapData = monthlyHeatmap,
                     activeDays = monthlyActiveDays,
                     daysSoFar = monthDaysSoFar,
@@ -254,6 +267,9 @@ private fun WeeklyTab(
 @Composable
 private fun MonthlyTab(
     today: LocalDate,
+    window: MonthWindow,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
     heatmapData: Map<String, Int>,
     activeDays: Int,
     daysSoFar: Int,
@@ -263,12 +279,18 @@ private fun MonthlyTab(
     subjects: List<SubjectTotal>,
     dateDetailMap: Map<String, DayDetail>
 ) {
-    var selectedDateStr by rememberSaveable { mutableStateOf<String?>(null) }
+    // A day picked in one month means nothing in another: forget it when the month changes.
+    var selectedDateStr by rememberSaveable(window.month.toString()) { mutableStateOf<String?>(null) }
     val locale = Locale.getDefault()
-    val monthName = today.month.getDisplayName(TextStyle.FULL, locale)
-    val lastMonthName = today.minusMonths(1).month.getDisplayName(TextStyle.FULL, locale)
+    val lastMonthName = window.previous.month.getDisplayName(TextStyle.FULL, locale)
 
-    Hero(monthName.uppercase(locale), totalSeconds) {
+    MonthPicker(window = window, onPrevious = onPrevious, onNext = onNext)
+
+    Hero(
+        if (window.isCurrent) stringResource(R.string.analytics_hero_month)
+        else window.month.month.getDisplayName(TextStyle.FULL, locale).uppercase(locale),
+        totalSeconds
+    ) {
         DeltaChip(totalSeconds, lastMonthSeconds) { amount ->
             stringResource(R.string.analytics_vs_month, amount, lastMonthName)
         }
@@ -305,6 +327,7 @@ private fun MonthlyTab(
             MonthlyHeatmap(
                 data = heatmapData,
                 today = today,
+                month = window.month,
                 selectedDate = selectedDateStr,
                 description = stringResource(R.string.analytics_heatmap_a11y, formatDuration(totalSeconds), activeDays),
                 onDaySelect = { dateStr, _ -> selectedDateStr = if (selectedDateStr == dateStr) null else dateStr }
@@ -323,6 +346,48 @@ private fun MonthlyTab(
     }
 
     if (subjects.isNotEmpty()) SubjectBars(subjects, totalSeconds)
+}
+
+// "‹  December 2026  ›": steps through the months that have data, never past the current one.
+@Composable
+private fun MonthPicker(window: MonthWindow, onPrevious: () -> Unit, onNext: () -> Unit) {
+    val locale = Locale.getDefault()
+    val label = window.month.format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MonthArrow(Icons.Rounded.ChevronLeft, stringResource(R.string.analytics_month_previous), window.canGoBack, onPrevious)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium,
+            color = ZenithPlatinum,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
+        MonthArrow(Icons.Rounded.ChevronRight, stringResource(R.string.analytics_month_next), window.canGoForward, onNext)
+    }
+}
+
+@Composable
+private fun MonthArrow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val haptics = rememberHaptics()
+    IconButton(
+        onClick = { haptics(ZenithHaptic.Tick); onClick() },
+        enabled = enabled,
+        modifier = Modifier.size(48.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = if (enabled) ZenithPlatinum else ZenithMuted.copy(alpha = 0.4f)
+        )
+    }
 }
 
 // ── Shared pieces ─────────────────────────────────────────────────────────────

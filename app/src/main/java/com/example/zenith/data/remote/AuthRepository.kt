@@ -22,6 +22,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -42,11 +43,11 @@ const val WEB_CLIENT_ID = "600663115387-ttkr6fe5380stv2ft7gktv51grmp3at2.apps.go
 class AuthRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val auth: FirebaseAuth
-) : AccountAuth {
+) : AccountAuth, AuthGateway {
 
     // Current user as StateFlow — UI observes this to react to auth changes
     private val _currentUser = MutableStateFlow<FirebaseUser?>(auth.currentUser)
-    val currentUser: Flow<FirebaseUser?> = _currentUser.asStateFlow()
+    override val currentUser: Flow<AppUser?> = _currentUser.asStateFlow().map { it?.toAppUser() }
 
     val isLoggedIn: Boolean get() = auth.currentUser != null
 
@@ -88,14 +89,14 @@ class AuthRepository @Inject constructor(
         throw IllegalStateException("Unexpected credential type")
     }
 
-    // Returns Result<FirebaseUser> — caller handles success/failure
-    suspend fun signInWithGoogle(activityContext: Context): Result<FirebaseUser> {
+    // Returns Result<AppUser> — caller handles success/failure
+    override suspend fun signInWithGoogle(activityContext: Context): Result<AppUser> {
         return try {
             val firebaseCredential = googleFirebaseCredential(activityContext)
             // Sign in to Firebase with the Google credential
             val authResult = auth.signInWithCredential(firebaseCredential).await()
             val user = authResult.user ?: throw Exception("Sign in failed")
-            Result.success(user)
+            Result.success(user.toAppUser())
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -136,9 +137,11 @@ class AuthRepository @Inject constructor(
         else -> AuthStep.Failed(e.javaClass.simpleName)
     }
 
-    fun signOut() {
+    override fun signOut() {
         auth.signOut()
     }
 
-    fun getCurrentUser(): FirebaseUser? = auth.currentUser
+    override fun signedInUser(): AppUser? = auth.currentUser?.toAppUser()
+
+    private fun FirebaseUser.toAppUser() = AppUser(uid = uid, displayName = displayName)
 }

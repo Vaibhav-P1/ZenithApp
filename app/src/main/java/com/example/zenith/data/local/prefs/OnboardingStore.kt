@@ -30,8 +30,12 @@ import kotlinx.coroutines.flow.map
 interface OnboardingStore {
     val onboardingSeen: Flow<Boolean>
     val notificationAsked: Flow<Boolean>
+    /** The guided tour is owed: set only when onboarding is finished on this install, cleared when the tour ends. */
+    val tourPending: Flow<Boolean>
     suspend fun markOnboardingSeen()
     suspend fun markNotificationAsked()
+    suspend fun markTourPending()
+    suspend fun markTourDone()
 }
 
 class DataStoreOnboardingStore @Inject constructor(
@@ -44,6 +48,17 @@ class DataStoreOnboardingStore @Inject constructor(
     override val notificationAsked: Flow<Boolean> =
         prefs.data.map { it[NOTIFICATION_ASKED] ?: false }.distinctUntilChanged()
 
+    override val tourPending: Flow<Boolean> =
+        prefs.data.map { it[TOUR_PENDING] ?: false }.distinctUntilChanged()
+
+    override suspend fun markTourPending() {
+        prefs.edit { it[TOUR_PENDING] = true }
+    }
+
+    override suspend fun markTourDone() {
+        prefs.edit { it[TOUR_PENDING] = false }
+    }
+
     override suspend fun markOnboardingSeen() {
         prefs.edit { it[ONBOARDING_SEEN] = true }
     }
@@ -55,6 +70,7 @@ class DataStoreOnboardingStore @Inject constructor(
     private companion object {
         val ONBOARDING_SEEN = booleanPreferencesKey("onboarding_seen")
         val NOTIFICATION_ASKED = booleanPreferencesKey("notification_asked")
+        val TOUR_PENDING = booleanPreferencesKey("tour_pending")
     }
 }
 

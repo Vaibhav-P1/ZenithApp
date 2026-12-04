@@ -3,7 +3,11 @@ package com.example.zenith
 import android.app.Activity
 import android.app.Application
 import android.os.Bundle
+import com.example.zenith.data.system.ApplicationScope
+import com.example.zenith.data.system.StartupTask
 import com.example.zenith.domain.sync.SyncCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -19,9 +23,12 @@ import javax.inject.Inject
 class ZenithApplication : Application() {
 
     @Inject lateinit var syncCoordinator: SyncCoordinator
+    @Inject lateinit var startupTasks: Set<@JvmSuppressWildcards StartupTask>
+    @Inject @ApplicationScope lateinit var appScope: CoroutineScope
 
     override fun onCreate() {
         super.onCreate()
+        startupTasks.forEach { task -> appScope.launch { task.run() } }
         syncCoordinator.start()
         syncCoordinator.onAppStart()
 
