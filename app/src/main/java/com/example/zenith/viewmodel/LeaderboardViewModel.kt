@@ -2,7 +2,7 @@ package com.example.zenith.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.zenith.data.remote.FirestoreLeaderboardGateway
+import com.example.zenith.data.remote.LeaderboardReader
 import com.example.zenith.data.remote.LeaderboardResult
 import com.example.zenith.domain.model.LeaderboardEntry
 import com.example.zenith.domain.model.LeaderboardPeriod
@@ -18,7 +18,7 @@ import javax.inject.Inject
 
 @HiltViewModel
 class LeaderboardViewModel @Inject constructor(
-    private val gateway: FirestoreLeaderboardGateway
+    private val gateway: LeaderboardReader
 ) : ViewModel() {
 
     private val _selectedPeriod = MutableStateFlow(LeaderboardPeriod.DAILY)

@@ -1,5 +1,8 @@
 package com.example.zenith.ui.screens.home
 
+import com.example.zenith.domain.onboarding.TourTarget
+import com.example.zenith.ui.components.tour.tourTarget
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
@@ -496,7 +499,8 @@ private fun TimerControls(
             if (idle) {
                 RoundControl(
                     icon = Icons.Rounded.PlayArrow, label = stringResource(R.string.home_start),
-                    size = big, style = RoundControlStyle.Primary, onClick = onStart
+                    size = big, style = RoundControlStyle.Primary, onClick = onStart,
+                    modifier = Modifier.tourTarget(TourTarget.START)
                 )
             } else {
                 RoundControl(
@@ -530,7 +534,8 @@ private fun RoundControl(
     size: Dp,
     style: RoundControlStyle,
     onClick: () -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
 ) {
     val tint = when (style) {
         RoundControlStyle.Primary -> ZenithBlack
@@ -540,7 +545,7 @@ private fun RoundControl(
     val source = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .pressScale(source)
             .size(size)
             .alpha(if (enabled) 1f else 0.38f)
@@ -570,9 +575,10 @@ private fun CategorySelector(
     onAddClick: () -> Unit,
     onDeleteRequest: (Category) -> Unit
 ) {
-    LazyRow(modifier = Modifier.fillMaxWidth()) {
-        items(items = categories, key = { it.id }) { category ->
+    LazyRow(modifier = Modifier.fillMaxWidth().tourTarget(TourTarget.SUBJECTS)) {
+        itemsIndexed(items = categories, key = { _, it -> it.id }) { index, category ->
             CategoryChip(
+                modifier    = if (index == 0) Modifier.tourTarget(TourTarget.FIRST_SUBJECT) else Modifier,
                 label       = category.name,
                 isSelected  = category.name == selectedCategory,
                 locked      = timerRunning,
@@ -592,7 +598,8 @@ private fun CategoryChip(
     isSelected: Boolean,
     locked: Boolean,
     onClick: () -> Unit,
-    onLongPress: () -> Unit
+    onLongPress: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val haptics = rememberHaptics()
     val fill by androidx.compose.animation.animateColorAsState(
@@ -604,7 +611,7 @@ private fun CategoryChip(
     val dim by animateFloatAsState(if (locked) 0.45f else 1f, tween(ZenithMotion.STANDARD), label = "chipDim")
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
+        modifier = modifier
             .alpha(dim)
             .minimumInteractiveComponentSize()
             .combinedClickable(

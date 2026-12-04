@@ -14,8 +14,13 @@ class OnboardingViewModel @Inject constructor(
     private val store: OnboardingStore
 ) : ViewModel() {
 
+    // Finishing onboarding here (a new install) also owes the guided tour on Home; people who
+    // upgrade skip this screen, so they are never shown the tour unless they ask for it.
     fun finish() {
-        viewModelScope.launch { store.markOnboardingSeen() }
+        viewModelScope.launch {
+            store.markTourPending()
+            store.markOnboardingSeen()
+        }
     }
 
     fun onNotificationResult() {

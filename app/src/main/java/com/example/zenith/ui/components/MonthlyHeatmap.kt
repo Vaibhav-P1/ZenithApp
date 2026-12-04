@@ -28,14 +28,15 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun MonthlyHeatmap(
     data: Map<String, Int>,         // date string → seconds
-    today: LocalDate = LocalDate.now(),   // the month shown; pass the live date so it rolls over
+    today: LocalDate = LocalDate.now(),   // pass the live date so the "today" ring and future days stay right
+    month: YearMonth = YearMonth.from(today), // the month shown
     modifier: Modifier = Modifier,
     description: String = "",
     selectedDate: String? = null,
     onDaySelect: (dateStr: String, seconds: Int) -> Unit = { _, _ -> }
 ) {
     val dateFormatter  = DateTimeFormatter.ofPattern("yyyy-MM-dd")
-    val yearMonth      = YearMonth.of(today.year, today.month)
+    val yearMonth      = month
     val daysInMonth    = yearMonth.lengthOfMonth()
 
     val maxSeconds = data.values.maxOrNull()?.coerceAtLeast(1) ?: 1

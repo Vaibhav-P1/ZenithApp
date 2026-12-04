@@ -170,7 +170,7 @@
     <string name="analytics_todays_sessions">TODAY’S SESSIONS</string>
     <string name="analytics_no_sessions_today">No sessions recorded today yet</string>
     <string name="analytics_heatmap_label">ACTIVITY</string>
-    <string name="analytics_heatmap_a11y">Activity this month: %1$s studied across %2$d days. Tap a day for its subjects.</string>
+    <string name="analytics_heatmap_a11y">Activity: %1$s studied across %2$d days. Tap a day for its subjects.</string>
     <string name="analytics_less">Less</string>
     <string name="analytics_more">More</string>
     <string name="analytics_day_none">No study sessions recorded</string>
@@ -205,6 +205,8 @@
     <string name="home_goal_big">%1$d / %2$d min</string>
     <string name="home_goal_caption">Daily goal · %1$d min to go</string>
     <string name="home_goal_reached">Daily goal reached</string>
+    <string name="analytics_month_previous">Previous month</string>
+    <string name="analytics_month_next">Next month</string>
     <string name="analytics_vs_month">%1$s vs %2$s</string>
     <string name="analytics_x_of_y">%1$d of %2$d</string>
     <string name="analytics_daily_average">Daily average</string>
@@ -412,4 +414,25 @@ You will be asked to sign in with Google once more to confirm it is you.</string
     <string name="delete_account_other">Something went wrong and the account was not deleted. Try again in a moment.</string>
     <string name="privacy_policy_url" translatable="false">https://vaibhav-p1.github.io/ZenithApp/privacy.html</string>
     <string name="delete_account_url" translatable="false">https://vaibhav-p1.github.io/ZenithApp/delete-account.html</string>
+
+    <!-- Guided tour -->
+    <string name="tour_step_count">%1$d of %2$d</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_skip">Skip tour</string>
+    <string name="tour_done">Done</string>
+    <string name="tour_start_title">Start a session</string>
+    <string name="tour_start_body">Tap to start the timer. It keeps running in the background and in your notifications. While it runs, the button on its left opens Focus mode.</string>
+    <string name="tour_subjects_title">Pick a subject</string>
+    <string name="tour_subjects_body">Choose what you are studying before you start. Tap + at the end of this row to add your own subject.</string>
+    <string name="tour_delete_title">Delete a subject</string>
+    <string name="tour_delete_body">Press and hold a subject to delete it. Your past sessions stay in your history.</string>
+    <string name="tour_analytics_title">Analytics</string>
+    <string name="tour_analytics_body">Your day, week and month at a glance. On Month, use the arrows to look back at earlier months.</string>
+    <string name="tour_leaderboard_title">Ranks</string>
+    <string name="tour_leaderboard_body">The leaderboard: see how you rank today, this week, this month and of all time.</string>
+    <string name="tour_history_title">History</string>
+    <string name="tour_history_body">Every session you have saved. Swipe one to delete it, or tap it to add a note.</string>
+    <string name="tour_share_title">Share your progress</string>
+    <string name="tour_share_body">Make a progress card with your totals and streak, and share it.</string>
+    <string name="profile_app_tour">App tour</string>
 </resources>

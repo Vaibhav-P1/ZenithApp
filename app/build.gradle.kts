@@ -26,7 +26,7 @@ android {
         applicationId = "com.vaibhavpandey.zenith"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 3
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -34,6 +34,11 @@ android {
     sourceSets {
         // Exported Room schemas are used by migration tests
         getByName("androidTest").assets.srcDir("$projectDir/schemas")
+        // The real cloud bindings (Firebase sign-in and Firestore) are shared by debug and release.
+        // The demo build type uses src/demo instead, so its offline account and invented data
+        // can never reach a release build.
+        getByName("debug").java.srcDir("src/live/java")
+        getByName("release").java.srcDir("src/live/java")
     }
 
     signingConfigs {
@@ -56,6 +61,12 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        // Store screenshots and the demo video only: a fixed offline account with invented
+        // history and leaderboard rows. Never uploaded; it writes nothing to Firebase.
+        create("demo") {
+            initWith(getByName("debug"))
+            matchingFallbacks += listOf("debug")
         }
     }
 

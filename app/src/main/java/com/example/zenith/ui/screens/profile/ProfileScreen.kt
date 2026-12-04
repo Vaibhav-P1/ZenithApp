@@ -1,5 +1,9 @@
 package com.example.zenith.ui.screens.profile
 
+import com.example.zenith.domain.onboarding.TourTarget
+import com.example.zenith.ui.components.tour.LocalTour
+import com.example.zenith.ui.components.tour.tourTarget
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -231,7 +235,8 @@ fun ProfileScreen(
                 NavRow(
                     icon = Icons.Rounded.Schedule,
                     label = stringResource(R.string.history_open),
-                    onClick = onNavigateToHistory
+                    onClick = onNavigateToHistory,
+                    modifier = Modifier.tourTarget(TourTarget.HISTORY)
                 )
             }
 
@@ -245,8 +250,17 @@ fun ProfileScreen(
                 NavRow(
                     icon = Icons.Rounded.IosShare,
                     label = stringResource(R.string.profile_share_card),
-                    onClick = { showShareCard = true }
+                    onClick = { showShareCard = true },
+                    modifier = Modifier.tourTarget(TourTarget.SHARE_CARD)
                 )
+                LocalTour.current?.let { tour ->
+                    ListDivider()
+                    NavRow(
+                        icon = Icons.Rounded.Explore,
+                        label = stringResource(R.string.profile_app_tour),
+                        onClick = tour.replay
+                    )
+                }
             }
 
             GroupLabel(stringResource(R.string.profile_group_privacy))
@@ -452,11 +466,17 @@ private fun ListCard(content: @Composable ColumnScope.() -> Unit) {
 private fun ListDivider() = HorizontalDivider(color = ZenithBorderSubtle, thickness = 1.dp)
 
 @Composable
-private fun NavRow(icon: ImageVector, label: String, onClick: () -> Unit, trailing: String? = null) {
+private fun NavRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    trailing: String? = null,
+    modifier: Modifier = Modifier
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable(role = Role.Button, onClick = onClick)

@@ -7,6 +7,7 @@ import com.example.zenith.data.repository.GoalRepository
 import com.example.zenith.data.repository.StudyRepository
 import com.example.zenith.domain.stats.DayReport
 import com.example.zenith.domain.stats.DayReports
+import com.example.zenith.domain.stats.MonthWindow
 import com.example.zenith.domain.stats.PeriodTotals
 import com.example.zenith.domain.stats.StripDay
 import com.example.zenith.domain.stats.SubjectTotal
@@ -16,6 +17,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -108,9 +110,35 @@ class AnalyticsViewModel @Inject constructor(
 
     // ── Monthly ───────────────────────────────────────────────────────────
 
+    // null = the current month (so the tab follows the month rollover by itself)
+    private val selectedMonth = MutableStateFlow<YearMonth?>(null)
+
+    /** The month shown on the Month tab and whether the arrows can move. */
+    val monthWindow: StateFlow<MonthWindow> =
+        combine(repository.getAllSessions(), repository.today, selectedMonth) { sessions, today, chosen ->
+            MonthWindow.of(chosen ?: YearMonth.from(today), today, MonthWindow.earliestOf(sessions.map { it.date }))
+        }.stateIn(
+            viewModelScope, SharingStarted.WhileSubscribed(5000),
+            MonthWindow.of(YearMonth.now(), LocalDate.now(), null)
+        )
+
+    fun previousMonth() = moveMonth(-1)
+
+    fun nextMonth() = moveMonth(1)
+
+    private fun moveMonth(by: Long) {
+        val window = monthWindow.value
+        if ((by < 0 && !window.canGoBack) || (by > 0 && !window.canGoForward)) return
+        val target = window.month.plusMonths(by)
+        // Landing on the current month goes back to "follow today".
+        selectedMonth.value = if (target == YearMonth.from(today.value)) null else target
+    }
+
+    private val sessionsAndWindow = combine(repository.getAllSessions(), monthWindow) { s, w -> s to w }
+
     val monthlyHeatmap: StateFlow<Map<String, Int>> =
-        combine(repository.getAllSessions(), repository.today) { sessions, today ->
-            buildMonthlyHeatmap(sessions, today)
+        sessionsAndWindow.map { (sessions, window) ->
+            buildMonthlyHeatmap(sessions, window.month)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
@@ -122,27 +150,27 @@ class AnalyticsViewModel @Inject constructor(
         heatmap.values.sum()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    /** Total of the whole calendar month before this one, for the "vs last month" chip. */
+    /** Total of the whole calendar month before the shown one, for the "vs last month" chip. */
     val lastMonthSeconds: StateFlow<Int> =
-        combine(repository.getAllSessions(), repository.today) { sessions, today ->
-            val (from, to) = PeriodTotals.previousMonth(today)
+        sessionsAndWindow.map { (sessions, window) ->
+            val (from, to) = PeriodTotals.previousMonth(window.start)
             PeriodTotals.secondsBetween(sessions, from, to)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val monthSubjectBreakdown: StateFlow<List<SubjectTotal>> =
-        combine(repository.getAllSessions(), repository.today) { sessions, today ->
-            PeriodTotals.bySubject(sessions, today.withDayOfMonth(1), today)
+        sessionsAndWindow.map { (sessions, window) ->
+            PeriodTotals.bySubject(sessions, window.start, window.end)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Days this month (so far) that reached the daily goal. */
+    /** Days of the shown month (so far, for the current month) that reached the daily goal. */
     val monthGoalMetDays: StateFlow<Int> =
-        combine(repository.getAllSessions(), repository.today, dailyGoalSeconds) { sessions, today, goal ->
-            PeriodTotals.goalMetDays(sessions, today.withDayOfMonth(1), today, goal)
+        combine(sessionsAndWindow, dailyGoalSeconds) { (sessions, window), goal ->
+            PeriodTotals.goalMetDays(sessions, window.start, window.end, goal)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    /** Days of this month that have started, today included: the denominator for "15 of 17". */
-    val monthDaysSoFar: StateFlow<Int> = repository.today
-        .map { it.dayOfMonth }
+    /** Days counted in the shown month, today included: the denominator for "15 of 17". */
+    val monthDaysSoFar: StateFlow<Int> = monthWindow
+        .map { it.daysCounted }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1)
 
     val totalAllTime: StateFlow<Int> = repository.getTotalSecondsAllTime()
@@ -176,10 +204,10 @@ class AnalyticsViewModel @Inject constructor(
         }
     }
 
-    private fun buildMonthlyHeatmap(sessions: List<StudySession>, today: LocalDate): Map<String, Int> {
-        val currentMonth = today.format(monthFormatter)
+    private fun buildMonthlyHeatmap(sessions: List<StudySession>, month: YearMonth): Map<String, Int> {
+        val prefix = month.format(monthFormatter)
         return sessions
-            .filter { it.date.startsWith(currentMonth) }
+            .filter { it.date.startsWith(prefix) }
             .groupBy { it.date }
             .mapValues { (_, daySessions) -> daySessions.sumOf { it.durationSeconds } }
     }

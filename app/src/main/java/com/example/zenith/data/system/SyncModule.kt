@@ -4,18 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import com.example.zenith.data.remote.AuthRepository
-import com.example.zenith.data.remote.FirestoreLeaderboardGateway
-import com.example.zenith.data.remote.account.AccountAuth
-import com.example.zenith.data.remote.account.AccountCloudGateway
-import com.example.zenith.data.remote.account.FirestoreAccountCloudGateway
-import com.example.zenith.data.remote.LeaderboardGateway
-import com.example.zenith.data.remote.LeaderboardSyncer
-import com.example.zenith.data.remote.backup.BackupSyncer
-import com.example.zenith.data.remote.backup.FirestoreSessionBackupGateway
-import com.example.zenith.data.remote.backup.SessionBackupGateway
 import com.example.zenith.data.repository.CurrentOwner
-import com.example.zenith.domain.sync.CompositeSyncRunner
 import com.example.zenith.domain.sync.NetworkMonitor
 import com.example.zenith.domain.sync.SyncCoordinator
 import com.example.zenith.domain.sync.SyncRunner
@@ -23,6 +12,7 @@ import com.example.zenith.domain.sync.SyncScheduler
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
+import dagger.multibindings.Multibinds
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
@@ -61,15 +51,19 @@ class AndroidNetworkMonitor @Inject constructor(
         getNetworkCapabilities(activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
 }
 
+/** Work started once when the app process starts (none in the real build; the demo build seeds its data). */
+fun interface StartupTask {
+    suspend fun run()
+}
+
+// The cloud side (sign-in, Firestore gateways, the sync runner) is bound per build:
+// src/live for debug and release, src/demo for the screenshot-only demo build.
 @Module
 @InstallIn(SingletonComponent::class)
 abstract class SyncBindingsModule {
     @Binds abstract fun bindNetworkMonitor(impl: AndroidNetworkMonitor): NetworkMonitor
-    @Binds abstract fun bindGateway(impl: FirestoreLeaderboardGateway): LeaderboardGateway
-    @Binds abstract fun bindBackupGateway(impl: FirestoreSessionBackupGateway): SessionBackupGateway
-    @Binds abstract fun bindAccountAuth(impl: AuthRepository): AccountAuth
-    @Binds abstract fun bindAccountCloud(impl: FirestoreAccountCloudGateway): AccountCloudGateway
     @Binds abstract fun bindSyncScheduler(impl: SyncCoordinator): SyncScheduler
+    @Multibinds abstract fun startupTasks(): Set<StartupTask>
 }
 
 @Module
@@ -81,12 +75,6 @@ object SyncProvidersModule {
     @Singleton
     @ApplicationScope
     fun provideApplicationScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    // The private cloud backup runs first, then the leaderboard (which waits for the backup's restore).
-    @Provides
-    @Singleton
-    fun provideSyncRunner(backup: BackupSyncer, leaderboard: LeaderboardSyncer): SyncRunner =
-        CompositeSyncRunner(listOf(backup, leaderboard))
 
     @Provides
     @Singleton
