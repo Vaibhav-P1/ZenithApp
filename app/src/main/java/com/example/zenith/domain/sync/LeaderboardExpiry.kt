@@ -17,8 +17,10 @@ object LeaderboardExpiry {
             midnightUtc(date.plusDays(1).plusDays(8))
         LeaderboardPeriod.WEEKLY ->
             midnightUtc(PeriodKeys.weekStart(date).plusDays(7).plusDays(42))
+        // 12 months, not more: firestore.rules refuses an expireAt 400 or more days away, and the
+        // start of a month plus 13 months is at most 397 days (one refused entry fails the whole batch).
         LeaderboardPeriod.MONTHLY ->
-            midnightUtc(date.withDayOfMonth(1).plusMonths(1).plusMonths(13))
+            midnightUtc(date.withDayOfMonth(1).plusMonths(1).plusMonths(12))
         LeaderboardPeriod.ALL_TIME -> null
     }
 

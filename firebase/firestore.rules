@@ -12,7 +12,7 @@ rules_version = '2';
 // The private cloud copy of study sessions (users/{uid}/sessions and users/{uid}/settings) is
 // owner-only and shape-checked; see the match blocks below.
 //
-// NOT DEPLOYED. Deploying these to production needs separate, explicit approval.
+// Deployed to production (zenith-73ef5). Every further deploy needs separate, explicit approval.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -154,13 +154,15 @@ service cloud.firestore {
     }
 
     // expireAt is optional metadata (the project is on the free plan, where TTL is unavailable).
-    // If present it must be a future time within 400 days, and all-time entries never expire.
+    // If present it must be a future time within 450 days, and all-time entries never expire.
+    // 450, not 400: app versions up to v3 send a monthly expiry up to ~428 days away, and one
+    // refused entry fails the whole four-period batch (the leaderboard stopped updating).
     function validExpiry(d) {
       return !('expireAt' in d.keys())
         || (d.periodType != 'ALL_TIME'
             && d.expireAt is timestamp
             && d.expireAt > request.time
-            && d.expireAt < request.time + duration.value(400, 'd'));
+            && d.expireAt < request.time + duration.value(450, 'd'));
     }
 
     // A total may grow by at most the server time elapsed since the stored write plus 12 h (one
