@@ -184,6 +184,21 @@ test('expireAt is optional metadata with sane bounds', async () => {
   await assertFails(setDoc(entryRef(alice(), 'allTime', 'alice'), entry('alice', { expireAt: Timestamp.fromMillis(Date.now() + 24 * HOUR) }, 'ALL_TIME')))
 })
 
+// Regression (2026-12-08): app versions up to v3 set the monthly expireAt to the start of the month
+// 14 months ahead (up to ~428 days away), and one refused entry fails the whole four-period batch,
+// so no total reached the board outside the last days of each month. Those installs must work.
+test('the four-period batch of app v3 (monthly expiry up to 428 days away) is accepted', async () => {
+  const days = (n) => Timestamp.fromMillis(Date.now() + n * 24 * HOUR)
+  const db = alice()
+  const batch = writeBatch(db)
+  batch.set(entryRef(db, dailyKey, 'alice'), entry('alice', { expireAt: days(9) }, 'DAILY'))
+  batch.set(entryRef(db, weeklyKey, 'alice'), entry('alice', { expireAt: days(49) }, 'WEEKLY'))
+  batch.set(entryRef(db, monthlyKey, 'alice'), entry('alice', { expireAt: days(428) }, 'MONTHLY'))
+  batch.set(entryRef(db, 'allTime', 'alice'), entry('alice', {}, 'ALL_TIME'))
+  await assertSucceeds(batch.commit())
+  await assertFails(setDoc(entryRef(alice(), monthlyKey, 'alice'), entry('alice', { expireAt: days(451) }, 'MONTHLY')))
+})
+
 // ── Updates: growth, decreases, old documents ─────────────────────────
 
 const oldStamp = () => Timestamp.fromMillis(Date.now() - 10 * 1000)
