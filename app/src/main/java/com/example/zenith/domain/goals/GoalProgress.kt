@@ -18,6 +18,10 @@ data class GoalProgress(val goalSeconds: Int, val studiedSeconds: Int) {
         get() = if (goalSeconds <= 0) 0f else (studiedSeconds.toFloat() / goalSeconds).coerceIn(0f, 1f)
     val remainingSeconds: Int get() = (goalSeconds - studiedSeconds).coerceAtLeast(0)
 
+    /** Adds the running session's part of today (not saved yet), so a live bar can move. */
+    fun plusStudied(seconds: Int): GoalProgress =
+        if (seconds <= 0) this else copy(studiedSeconds = studiedSeconds + seconds)
+
     companion object {
         /** The days whose total reached the goal; feed them to StreakCalculator for a goal streak. */
         fun daysMet(dailyTotals: Map<LocalDate, Int>, goalSeconds: Int): Set<LocalDate> =

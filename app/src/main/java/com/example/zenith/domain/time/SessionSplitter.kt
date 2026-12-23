@@ -65,4 +65,8 @@ object SessionSplitter {
         }
         return result
     }
+
+    /** The whole seconds of [intervals] that fall on [date], exactly as [split] would save them. */
+    fun secondsOn(intervals: List<RunInterval>, zone: ZoneId, date: LocalDate): Int =
+        split(intervals, zone).firstOrNull { it.date == date }?.seconds ?: 0
 }

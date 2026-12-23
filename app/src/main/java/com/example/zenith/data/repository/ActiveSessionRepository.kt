@@ -11,6 +11,7 @@ import com.example.zenith.domain.time.RunInterval
 import com.example.zenith.domain.time.SessionSplitter
 import com.example.zenith.domain.time.TimeSource
 import com.example.zenith.domain.timer.TimerRecovery
+import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
 import javax.inject.Inject
@@ -149,15 +150,27 @@ class ActiveSessionRepository @Inject constructor(
             true
         } ?: false
 
+    /**
+     * The active session's seconds that fall on [date] so far, counted exactly as [finalize]
+     * would save them now (paused gaps out, 12 h cap, split at local midnight); 0 when nothing
+     * is active. Read-only: Focus mode's goal bar polls it while a session runs.
+     */
+    suspend fun activeSecondsOn(date: LocalDate): Int = db.withTransaction {
+        val s = dao.get() ?: return@withTransaction 0
+        SessionSplitter.secondsOn(runIntervals(s) { runningMs(it) }, zoneOf(s), date)
+    }
+
     private fun runningMs(s: ActiveSession): Long =
         (time.elapsedRealtimeMs() - s.lastResumeElapsedRealtimeMs).coerceAtLeast(0L)
 
-    private suspend fun finalizeInternal(
-        interrupted: Boolean,
-        openIntervalMs: (ActiveSession) -> Long
-    ): FinalizeResult = db.withTransaction {
-        val s = dao.get() ?: return@withTransaction FinalizeResult.NothingActive
+    private fun zoneOf(s: ActiveSession): ZoneId =
+        runCatching { ZoneId.of(s.zoneId) }.getOrElse { time.zoneId() }
 
+    // The closed intervals plus, for a running session, the open one. Call inside a transaction.
+    private suspend fun runIntervals(
+        s: ActiveSession,
+        openIntervalMs: (ActiveSession) -> Long
+    ): List<RunInterval> {
         val intervals = dao.getIntervals(s.clientSessionId)
             .map { RunInterval(it.startWallMs, it.endWallMs) }
             .toMutableList()
@@ -169,8 +182,17 @@ class ActiveSessionRepository @Inject constructor(
             val openMs = openIntervalMs(s).coerceAtLeast(0L).coerceAtMost(room)
             if (openMs > 0) intervals += RunInterval(s.lastResumeWallMs, s.lastResumeWallMs + openMs)
         }
+        return intervals
+    }
 
-        val zone = runCatching { ZoneId.of(s.zoneId) }.getOrElse { time.zoneId() }
+    private suspend fun finalizeInternal(
+        interrupted: Boolean,
+        openIntervalMs: (ActiveSession) -> Long
+    ): FinalizeResult = db.withTransaction {
+        val s = dao.get() ?: return@withTransaction FinalizeResult.NothingActive
+
+        val intervals = runIntervals(s, openIntervalMs)
+        val zone = zoneOf(s)
         val segments = SessionSplitter.split(intervals, zone)
         val totalSeconds = segments.sumOf { it.seconds }
 

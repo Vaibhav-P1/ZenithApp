@@ -69,7 +69,8 @@ fun FocusScreen(
 ) {
     val context = LocalContext.current
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
-    val goalProgress by viewModel.goalProgress.collectAsStateWithLifecycle()
+    // Live: includes the running session, so the bar moves while you study.
+    val goalProgress by viewModel.liveGoalProgress.collectAsStateWithLifecycle()
 
     // ── Landscape, immersive mode and keep-awake ────────────────────────────
     DisposableEffect(Unit) {
