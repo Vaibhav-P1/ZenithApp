@@ -1,157 +1,133 @@
 <div align="center">
 
-  # 🌌 ZENITH
-  ### *Elevate Your Focus. Reach the Peak of Productivity.*
+<img src="readme/banner.jpg" alt="Zenith: focus deeper, track every hour" width="100%" />
 
-  <p align="center">
-    <img src="https://img.shields.io/badge/Platform-Android_8.0%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android" />
-    <img src="https://img.shields.io/badge/Language-Kotlin_1.9.20-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white" alt="Kotlin" />
-    <img src="https://img.shields.io/badge/UI-Jetpack_Compose_Material3-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
-    <img src="https://img.shields.io/badge/Backend-Firebase_Firestore-FFCA28?style=for-the-badge&logo=firebase&logoColor=black" alt="Firebase" />
-    <img src="https://img.shields.io/badge/Release-v1.0.0-00E676?style=for-the-badge" alt="Release v1.0.0" />
-  </p>
+# Zenith: Study Timer
 
-  <p align="center">
-    <b>A high-performance, dark-themed focus tracker built with Jetpack Compose, living canvas aura animations, 3-tab visual analytics, interactive social share cards, and real-time scholar leaderboards.</b>
-  </p>
+**A study timer for students who want to see where their hours go.**
+Pick a subject, start the timer, and Zenith keeps counting while you study, even when you leave the app.
 
-  <br />
+<a href="https://play.google.com/store/apps/details?id=com.vaibhavpandey.zenith"><img src="https://img.shields.io/badge/Get_it_on-Google_Play-414141?style=for-the-badge&logo=googleplay&logoColor=white" alt="Get it on Google Play" /></a>
 
-  [📱 Download Latest APK](#-download--releases) • [✨ Key Features](#-key-features) • [📊 Analytics](#-visual-productivity-analytics) • [📸 Screenshots](#-app-screenshots) • [⚡ Tech Stack](#-tech-stack--architecture)
+<img src="https://img.shields.io/github/v/release/Vaibhav-P1/ZenithApp?style=flat-square&label=release&color=F5A623" alt="Latest release" />
+<img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 8.0+" />
+<img src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.0" />
+<img src="https://img.shields.io/badge/Jetpack_Compose-Material_3-4285F4?style=flat-square&logo=jetpackcompose&logoColor=white" alt="Jetpack Compose" />
+<img src="https://img.shields.io/badge/Firebase-Auth_%2B_Firestore-FFCA28?style=flat-square&logo=firebase&logoColor=black" alt="Firebase" />
+
+[Screenshots](#screenshots) · [Features](#features) · [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Build](#building-from-source) · [Privacy](#privacy)
 
 </div>
 
 ---
 
-## 🌟 About Zenith
-
-**ZENITH** is a premium, distraction-free study and productivity companion designed for students, competitive programmers, and developers who demand peak deep work. 
-
-Combining living canvas particle visuals with strict single-tap edge-to-edge focus modes, 3-tab deep work analytics, social anime share cards, and real-time global scholar rankings, Zenith turns every study session into an engaging journey toward mastery.
-
----
-
-## 📸 App Screenshots
+## Screenshots
 
 <div align="center">
-
-<img src="https://github.com/user-attachments/assets/0a4f684a-e0e6-41c0-bdb2-be265519bfbe" width="250" alt="Zenith Living Aura Home"/>
-<img src="https://github.com/user-attachments/assets/981b909c-98da-4d85-ba6a-82fc1b4c5ab6" width="250" alt="Zenith Subject Selection"/>
-<img src="https://github.com/user-attachments/assets/b157c7c1-de8e-402f-bcf0-5ff0a05a1481" width="250" alt="Zenith Fullscreen Focus Mode"/>
-
+<img src="readme/01-timer.jpg" width="23%" alt="Timer" />
+<img src="readme/02-day.jpg" width="23%" alt="Analytics: day" />
+<img src="readme/03-week.jpg" width="23%" alt="Analytics: week" />
+<img src="readme/04-month.jpg" width="23%" alt="Analytics: month" />
 <br/><br/>
-
-<img src="https://github.com/user-attachments/assets/0a790d15-f953-43c2-a9a4-408040dff3ea" width="250" alt="Zenith Daily & Weekly Analytics"/>
-<img src="https://github.com/user-attachments/assets/7df24f68-4a9f-494a-9131-518a78ebb66b" width="250" alt="Zenith Activity Heatmap"/>
-<img src="https://github.com/user-attachments/assets/29ea9757-52db-4d28-90d1-f5879da200cf" width="250" alt="Zenith Scholar Leaderboard"/>
-
-<br/><br/>
-
-<img src="https://github.com/user-attachments/assets/a4b96948-e130-4946-ba1a-40621721598e" width="250" alt="Zenith Profile & Ranks"/>
-<img src="https://github.com/user-attachments/assets/1ed30d98-29a2-4a9c-a62e-7c132f4b5a4e" width="250" alt="Zenith Social Anime Share Card"/>
-<img src="https://github.com/user-attachments/assets/8e7f2066-ded9-4f69-8826-0a13bd00488e" width="250" alt="Zenith Custom Notification Shade"/>
-
-<br/><br/>
-
-<img src="https://github.com/user-attachments/assets/98da50ee-f10f-4963-a842-01cb5f80413e" width="650" alt="Zenith Overview Deck"/>
-
+<img src="readme/05-leaderboard.jpg" width="23%" alt="Leaderboard" />
+<img src="readme/06-achievements.jpg" width="23%" alt="Achievements" />
+<img src="readme/07-profile.jpg" width="23%" alt="Profile" />
+<img src="readme/08-share.jpg" width="23%" alt="Share card" />
 </div>
 
----
-
-## ✨ Key Features
-
-### 🌌 1. Living Particle Aura Timer
-- **Animated Canvas Particles**: 8 orbiting energy particles and 24 flickering shimmer dots continuously breathe and orbit around the timer display.
-- **Tabular Precision**: Ultra-clear `00:00:00` display formatted with zero digit clipping across all screen sizes.
-
-### 🧘 2. Distraction-Free Focus Mode
-- **Edge-to-Edge Fullscreen**: Tap anywhere on the Home Screen to enter full-screen Focus Mode.
-- **System Bar Hiding**: Suppresses status bars and notification icons to create an uninterrupted deep work environment.
-- **Single-Tap Exit**: Exit Focus Mode with a simple tap anywhere on screen.
-
-### 📈 3. Deep Productivity Analytics
-- **3-Tab View**: Seamlessly switch between **Daily**, **Weekly**, and **Monthly** visual breakdowns.
-- **Subject-by-Subject Insights**: Track focus time allocation across custom subjects (DSA, Dev, OS, CN, DBMS, Aptitude, etc.).
-- **Interactive Heatmap & Bar Charts**: Tap any day or heatmap cell to inspect individual session logs and subject percentages.
-
-### 🎴 4. Social Anime Progress Cards
-- **Signature Anime Background**: High-resolution anime wallpaper backdrop with solid white official ZENITH logo.
-- **Multi-Timeframe Summaries**: Select between **Today (Daily Wrap-Up)**, **This Week (Weekly Summary)**, and **This Month (Monthly Milestone)**.
-- **Social Media Ready**: Exported at 4:5 aspect ratio (1080 x 1350 px), optimized for LinkedIn, X/Twitter, Instagram, and WhatsApp.
-
-### 🏆 5. Scholar Ranks & Global Leaderboards
-- **Gamified Ranks**: Earn titles from *Initiate* to *Archmage* as your focus hours grow.
-- **Real-Time Firebase Sync**: Compete live with scholars around the globe powered by Google Cloud Firestore.
-
-### 📱 6. Custom Notification Shade Card
-- **Interactive Controls**: Pause, Resume, and Stop timer sessions directly from your Android notification bar.
-- **Lightweight RemoteViews**: Built with custom Android `RemoteViews` featuring the solid white Zenith logo, category badge, and live timer readout.
+<sub>Screenshots use the app's demo build with a fictional account and invented leaderboard names.</sub>
 
 ---
 
-## 📊 Visual Productivity Analytics
+## Features
 
-Zenith features a dedicated **3-Tab Visual Dashboard** powered by Room SQL queries and reactive Kotlin `StateFlow` streams:
+**A timer you can trust**
+- Keeps counting in the background, with a live notification to pause or stop without opening the app
+- Survives the app being closed or killed; if the phone restarts mid-session, the time up to then is saved
+- Sessions that run past midnight are split correctly between the two days
+- Focus mode: a clean, full-screen landscape clock with your goal progress (double-tap or Back to close)
 
-| Analytics Tab | Key Metrics & Visualizations |
+**Plan and track**
+- Subjects for everything you study, and a note on each session
+- Full session history, with undo if you delete one by mistake
+- A daily goal you choose, from 5 minutes to 12 hours
+- Analytics by **day** (a timeline of your sessions), **week** (bars against your goal) and **month** (step back through earlier months), all split by subject
+
+**Stay motivated**
+- Streaks for the days you study
+- 15 achievements and six levels, from Spark to Zenith
+- A leaderboard for today, this week, this month and all time
+- A progress card to share your day, week or month
+
+**Your data**
+- Google sign-in; your history, notes, subjects and goal are backed up privately and come back on a new phone
+- Only your name and study totals appear on the leaderboard
+- No ads; delete your account and all its data from inside the app
+
+---
+
+## How it works
+
+A few design decisions that shape the code:
+
+- **The running timer lives in the database, not in memory.** The active session is one Room row, and every start, pause, resume and stop is a single transaction. The foreground service only drives that row and shows the notification, so the timer survives process death. Elapsed time uses the monotonic clock; wall-clock time only places sessions on days.
+- **Recovery is a pure, tested policy.** After process death, a reboot or the 12-hour cap, one function decides whether to resume the session or save it up to a given time.
+- **Stopping never waits for the network.** A session is saved locally (duplicate-proof, safe under concurrency), and only then is a sync requested.
+- **Room is the source of truth; the cloud follows.** Leaderboard totals are recomputed from local data, and a private backup under `users/{uid}` copies sessions, notes, subjects and the goal. On a new install the backup is merged back in (newest edit wins), so nothing newer on the phone is overwritten.
+- **Everything is scoped to the signed-in account.** Every query filters by account, and switching accounts or crossing midnight re-runs it.
+- **Time is injected.** "Now" and "today" come from interfaces, so tests control the clock and the UI rolls over at midnight.
+- **Free Firebase plan.** No Cloud Functions or paid backend: sync timing, backoff and guard rails are on the client, mirrored by Firestore security rules (tested with the emulator).
+
+---
+
+## Tech stack
+
+| Area | Used |
 | :--- | :--- |
-| **Daily View** | **Total Focus Time**, **Sessions Completed**, **Average Session Length**, **Subject Percentage Breakdown Bar**, and a chronological **Completed Session Log** with timestamps. |
-| **Weekly View** | **Weekly Total**, **Daily Average Focus Time**, **Best Day Highlight**, and an **Interactive Bar Chart** (tap any bar to view the subject breakdown for that specific day). |
-| **Monthly View** | **Monthly Cumulative Hours**, **Active Streak Days**, **GitHub-style Activity Heatmap** with intensity legend, and single-tap date detail inspection. |
+| Language | Kotlin 2.0 |
+| UI | Jetpack Compose, Material 3, custom design tokens (Manrope, Michroma) |
+| Architecture | MVVM, unidirectional data flow, pure domain helpers in `domain/` |
+| Dependency injection | Hilt |
+| Async | Coroutines, Flow / StateFlow |
+| Local data | Room (schema version 7, with migration tests) |
+| Cloud | Firebase Authentication (Google sign-in via Credential Manager), Cloud Firestore, Analytics |
+| Background | Foreground service with a custom notification; promoted ongoing notification on Android 16 |
+| Testing | JUnit unit tests, instrumented Room and repository tests, Firestore rules tests on the emulator |
+
+Minimum Android 8.0 (API 26), target API 36.
 
 ---
 
-## 🔧 Database Integrity & Deduplication Fix (v1.0.0)
+## Building from source
 
-In version **1.0.0**, Zenith introduced a self-healing database migration and schema constraint to resolve subject duplicate issues:
+Requirements: Android Studio, JDK 21, and your own Firebase project. The `google-services.json` file is not in this repository; add one for an Android app with the ID `com.vaibhavpandey.zenith`, or change the ID.
 
-- **Unique Subject Constraint**: Updated the `Category` Room entity with a `UNIQUE` index on subject `name`.
-- **Automatic Migration (`MIGRATION_2_3`)**: Automatically cleans up legacy duplicate subject buttons on app update without affecting past study session logs.
-- **Concurrent Seeding Guard**: Hardened default subject initialization to prevent race conditions on initial app launch.
+```bash
+./gradlew :app:assembleDebug            # debug build
+./gradlew :app:testDebugUnitTest        # unit tests
+./gradlew :app:connectedDebugAndroidTest  # instrumented tests (emulator; uninstalls the app afterwards)
+./gradlew :app:assembleDemo             # offline demo build with a fictional account (used for screenshots)
+```
 
----
+Firestore security-rule tests run on the local emulator:
 
-## 📦 Download & Releases
+```bash
+cd firebase && npm install && npm test
+```
 
-Get the latest production Android build (`.apk`) directly below:
-
-<div align="center">
-
-### 🚀 [Download Zenith v1.0.0 APK](https://github.com/Vaibhav-P1/ZenithApp/releases/download/v1.0.0/Zenith-v1.0.0.apk)
-*(Build Size: ~26 MB | Target: Android 8.0+ / API 26+)*
-
-</div>
-
-### 📲 How to Install:
-1. Click the **[Download Zenith v1.0.0 APK](https://github.com/Vaibhav-P1/ZenithApp/releases/download/v1.0.0/Zenith-v1.0.0.apk)** link above on your Android device.
-2. Open the downloaded `.apk` file.
-3. If prompted, enable **"Install from unknown sources"** in your browser/file manager settings.
-4. Tap **Install** and open **ZENITH** to launch your first session!
+Release builds read the signing key from an untracked `keystore.properties` (see `keystore.properties.example`).
 
 ---
 
-## ⚡ Tech Stack & Architecture
+## Privacy
 
-| Layer | Technology Used |
-| :--- | :--- |
-| **Language** | Kotlin 1.9+ |
-| **UI Framework** | Jetpack Compose + Material Design 3 |
-| **Architecture** | Clean Architecture + MVVM + Unidirectional Data Flow |
-| **Dependency Injection** | Hilt (Dagger) |
-| **Async & Data Streams** | Kotlin Coroutines + StateFlow / SharedFlow |
-| **Local Storage** | Room Database (v3 Migration) + Jetpack DataStore |
-| **Cloud & Auth** | Firebase Authentication + Cloud Firestore |
-| **Foreground Service** | Android 14+ FGS (`specialUse`) + Custom RemoteViews |
+- [Privacy policy](https://vaibhav-p1.github.io/ZenithApp/privacy.html)
+- [Delete your account and data](https://vaibhav-p1.github.io/ZenithApp/delete-account.html)
 
 ---
 
-## 📜 License
+## License
 
-Distributed under the **MIT License**. See `LICENSE` for more information.
+Copyright © 2026 Vaibhav Pandey. **All rights reserved.**
 
-<div align="center">
-
-Crafted with ❤️ for Deep Work and High Achievement.
-
-</div>
+The source code is public to read, but it may not be copied, modified or redistributed without written permission.
