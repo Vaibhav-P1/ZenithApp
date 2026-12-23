@@ -39,6 +39,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
 import javax.inject.Inject
 
 // What the Home screen should tell the user once.
@@ -267,6 +269,36 @@ class HomeViewModel @Inject constructor(
             started      = SharingStarted.WhileSubscribed(5000),
             initialValue = GoalProgress(DailyGoalLimits.DEFAULT_MINUTES * 60, 0)
         )
+
+    // Focus mode's goal bar: today's saved total plus the running session's part of today, so the
+    // bar moves while you study (goalProgress above only changes when a session is saved).
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val activeSecondsToday: Flow<Int> = activeSession
+        .flatMapLatest { s ->
+            when {
+                s == null -> flowOf(0)
+                s.state == ActiveSession.STATE_RUNNING -> flow {
+                    while (true) {
+                        emit(sessions.activeSecondsOn(today()))
+                        delay(1000)
+                    }
+                }
+                else -> flow { emit(sessions.activeSecondsOn(today())) }
+            }
+        }
+        .distinctUntilChanged()
+
+    val liveGoalProgress: StateFlow<GoalProgress> =
+        combine(goalRepository.todayProgress(), activeSecondsToday) { saved, live -> saved.plusStudied(live) }
+            .distinctUntilChanged()
+            .stateIn(
+                scope        = viewModelScope,
+                started      = SharingStarted.WhileSubscribed(5000),
+                initialValue = GoalProgress(DailyGoalLimits.DEFAULT_MINUTES * 60, 0)
+            )
+
+    private fun today(): LocalDate =
+        Instant.ofEpochMilli(time.wallMs()).atZone(time.zoneId()).toLocalDate()
 
     // Streak — derived from all study dates
     val currentStreak: StateFlow<Int> = repository.currentStreak()
