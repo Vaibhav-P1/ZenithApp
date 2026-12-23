@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.zenith.R
+import androidx.compose.ui.layout.Layout
+import com.example.zenith.domain.stats.ChartPlacement
 import com.example.zenith.domain.stats.DayReport
 import com.example.zenith.domain.stats.DayTimeline
 import com.example.zenith.domain.stats.StripDay
@@ -48,6 +50,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 // ─────────────────────────────────────────────────────────────────────────────
 // The Day tab: a seven-day strip, the day's total with a change chip, the goal card, a bar of
@@ -129,12 +132,14 @@ private fun DayStrip(strip: List<StripDay>, selected: LocalDate, today: LocalDat
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
                 modifier = Modifier
                     .weight(1f)
-                    .height(64.dp)
+                    // Grows with a bigger font or display size instead of cutting the text off.
+                    .heightIn(min = 64.dp)
                     .clip(ShapeMedium)
                     .background(if (isSelected) ZenithPlatinum else ZenithSurfaceVar)
                     .then(if (isSelected) Modifier else Modifier.border(1.dp, ZenithBorderSubtle, ShapeMedium))
                     .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(day.date) })
                     .semantics { contentDescription = description }
+                    .padding(vertical = 6.dp)
             ) {
                 Text(
                     name,
@@ -220,7 +225,7 @@ private fun GoalCard(report: DayReport) {
     }
 }
 
-// ── "Your day": each session as a block on a 06:00-22:00 bar ─────────────────
+// ── "Your day": each session as a block on a 00:00-24:00 bar ─────────────────
 
 @Composable
 private fun DayBar(report: DayReport, showNow: Boolean, nowMillis: Long, zone: ZoneId) {
@@ -255,36 +260,33 @@ private fun DayBar(report: DayReport, showNow: Boolean, nowMillis: Long, zone: Z
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(ZenithSurfaceVar)) {
                     blocks.forEach { b ->
+                        // Short sessions get a minimum width; a block near midnight is kept inside the bar.
+                        val width = (bar * b.widthFraction).coerceAtLeast(8.dp)
+                        val x = ChartPlacement.keepInside((bar * b.startFraction).value, width.value, bar.value).dp
                         Box(
                             Modifier
-                                .offset(x = bar * b.startFraction, y = 6.dp)
-                                .width((bar * b.widthFraction).coerceAtLeast(8.dp))
+                                .offset(x = x, y = 6.dp)
+                                .width(width)
                                 .height(30.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(ZenithPlatinum)
                         )
                     }
                     if (showNow) {
+                        val markerWidth = 2.dp
+                        val x = ChartPlacement.keepInside(
+                            (bar * DayTimeline.fractionAt(nowMillis, zone)).value, markerWidth.value, bar.value
+                        ).dp
                         Box(
                             Modifier
-                                .offset(x = bar * DayTimeline.fractionAt(nowMillis, zone))
-                                .width(2.dp)
+                                .offset(x = x)
+                                .width(markerWidth)
                                 .fillMaxHeight()
                                 .background(ZenithAmber)
                         )
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(16.dp)) {
-                    listOf(6, 9, 12, 15, 18, 21).forEach { hour ->
-                        val p = (hour - DayTimeline.FROM_HOUR).toFloat() / (DayTimeline.TO_HOUR - DayTimeline.FROM_HOUR)
-                        Text(
-                            hour.toString(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ZenithMuted,
-                            modifier = Modifier.offset(x = bar * p - 6.dp)
-                        )
-                    }
-                }
+                HourLabels()
             }
         }
         Text(
@@ -294,6 +296,34 @@ private fun DayBar(report: DayReport, showNow: Boolean, nowMillis: Long, zone: Z
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
+    }
+}
+
+/**
+ * The hour labels under the day bar. Each label is measured and centred on its hour, then kept
+ * inside the bar, so it lines up the same with any font or display size.
+ */
+@Composable
+private fun HourLabels() {
+    Layout(
+        content = {
+            DayTimeline.HOUR_MARKS.forEach { hour ->
+                Text(hour.toString(), style = MaterialTheme.typography.bodySmall, color = ZenithMuted)
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val width = constraints.maxWidth
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(width, height) {
+            placeables.forEachIndexed { i, p ->
+                val centre = width * DayTimeline.markFraction(DayTimeline.HOUR_MARKS[i])
+                val x = ChartPlacement.centredOn(centre, p.width.toFloat(), width.toFloat())
+                p.place(x.roundToInt(), 0)
+            }
+        }
     }
 }
 

@@ -36,7 +36,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.example.zenith.R
+import com.example.zenith.domain.stats.ChartPlacement
+import com.example.zenith.domain.stats.ChartScale
 import com.example.zenith.ui.theme.*
 import com.example.zenith.viewmodel.DayData
 import java.time.LocalDate
@@ -79,6 +84,14 @@ fun WeeklyBarChart(
         }
     }
 
+    // The goal label is measured (its size depends on the phone's font and display size) and the
+    // top of the chart is kept free for it, so it never ends up outside the card.
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.bodySmall.copy(color = ZenithAmber)
+    val goalText = if (goalSeconds > 0) stringResource(R.string.analytics_goal_label, formatShort(goalSeconds)) else null
+    val goalLabel = remember(goalText, labelStyle, measurer) { goalText?.let { measurer.measure(it, labelStyle) } }
+    val density = LocalDensity.current
+
     Column(modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(
             modifier = Modifier
@@ -88,6 +101,13 @@ fun WeeklyBarChart(
         ) {
             val gapDp = 10.dp
             val barWidthDp = (maxWidth - gapDp * (data.size - 1)) / data.size
+            val scale = with(density) {
+                ChartScale(
+                    height = ChartHeight.toPx(),
+                    labelHeight = goalLabel?.size?.height?.toFloat() ?: 0f,
+                    labelGap = if (goalLabel != null) 4.dp.toPx() else 0f
+                )
+            }
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
@@ -109,7 +129,7 @@ fun WeeklyBarChart(
                 data.forEachIndexed { index, day ->
                     val x = index * (barWidth + gap)
                     val ratio = animated.getOrNull(index)?.value ?: 0f
-                    val barHeight = (size.height * ratio).coerceAtLeast(if (day.seconds > 0) 6.dp.toPx() else 3.dp.toPx())
+                    val barHeight = (size.height - scale.yFor(ratio)).coerceAtLeast(if (day.seconds > 0) 6.dp.toPx() else 3.dp.toPx())
                     val color = when {
                         day.isToday -> ZenithAmber
                         day.seconds > 0 -> ZenithPlatinum.copy(alpha = if (day.dateStr == selectedDay?.dateStr) 1f else 0.55f)
@@ -123,8 +143,8 @@ fun WeeklyBarChart(
                     )
                 }
 
-                if (goalSeconds > 0) {
-                    val y = size.height * (1f - goalFraction)
+                if (goalLabel != null) {
+                    val y = scale.yFor(goalFraction)
                     drawLine(
                         color = ZenithAmber.copy(alpha = 0.55f),
                         start = Offset(0f, y),
@@ -132,24 +152,20 @@ fun WeeklyBarChart(
                         strokeWidth = 1.dp.toPx(),
                         pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
                     )
+                    drawText(
+                        goalLabel,
+                        topLeft = Offset(
+                            ChartPlacement.keepInside(size.width - goalLabel.size.width, goalLabel.size.width.toFloat(), size.width),
+                            scale.labelTopAbove(y)
+                        )
+                    )
                 }
-            }
-
-            if (goalSeconds > 0) {
-                Text(
-                    text = stringResource(R.string.analytics_goal_label, formatShort(goalSeconds)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ZenithAmber,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(y = ChartHeight * (1f - goalFraction) - 20.dp)
-                )
             }
 
             // The selected bar's value pops up above it.
             val selectedIndex = data.indexOfFirst { it.dateStr == selectedDay?.dateStr }
             if (selectedIndex >= 0 && data[selectedIndex].seconds > 0) {
-                val barTop = ChartHeight * (animated.getOrNull(selectedIndex)?.value ?: 0f)
+                val barTop = ChartHeight - with(density) { scale.yFor(animated.getOrNull(selectedIndex)?.value ?: 0f).toDp() }
                 val pop = remember(selectedIndex) { Animatable(if (reduced) 1f else 0.85f) }
                 LaunchedEffect(selectedIndex) { pop.animateTo(1f, ZenithMotion.springSoft()) }
                 Box(
